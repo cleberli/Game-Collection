@@ -1,0 +1,55 @@
+---
+import PeopleList from './PeopleList.astro';
+import Base from '../layouts/Base.astro';
+import type { FollowPerson } from '../lib/follow';
+
+interface Props {
+  title: string;
+  kind: 'following' | 'followers';
+  followingHref: string;
+  followersHref: string;
+  backHref: string;
+  next: string;
+  people: FollowPerson[];
+  followingIds: Set<number>;
+  empty: string;
+}
+
+const { title, kind, followingHref, followersHref, backHref, next, people, followingIds, empty } = Astro.props;
+---
+
+<Base title={title} description={title}>
+  <main id="content" class="container roster">
+    <p class="back"><a class="btn" href={backHref}>返回</a></p>
+    <article class="sheet">
+      <h1>{title}</h1>
+      <div class="tabs">
+        <a class:list={['tab', { on: kind === 'following' }]} href={followingHref}>关注</a>
+        <a class:list={['tab', { on: kind === 'followers' }]} href={followersHref}>粉丝</a>
+      </div>
+      <PeopleList people={people} followingIds={followingIds} next={next} empty={empty} />
+    </article>
+  </main>
+</Base>
+
+<style>
+  .roster { max-width: 640px; padding-block: 28px 64px; }
+  .back { margin: 0 0 12px; }
+  .back .btn { color: var(--text); text-decoration: none; }
+  .sheet {
+    padding: 22px 24px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  h1 { margin: 0 0 14px; font-size: 1.5rem; }
+  .tabs { display: flex; gap: 8px; margin: 0 0 18px; }
+  .tab {
+    padding: 6px 14px;
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .tab.on { background: var(--surface); color: var(--text); }
+</style>

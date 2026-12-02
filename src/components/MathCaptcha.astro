@@ -1,0 +1,116 @@
+---
+import { createMathCaptcha } from '../lib/captcha';
+
+const captcha = createMathCaptcha();
+---
+
+<div class="captcha-box" data-captcha data-expires={captcha.expiresAt}>
+  <input type="hidden" name="captcha_token" value={captcha.token} data-captcha-token />
+  <div class="captcha-meta">
+    <span data-captcha-question>验证码：{captcha.question}</span>
+    <span class="captcha-left" data-captcha-left>剩余 2:00</span>
+    <button class="captcha-refresh" type="button" data-captcha-refresh>刷新</button>
+  </div>
+  <input class="input" name="captcha" type="text" inputmode="numeric" required autocomplete="off" placeholder="填计算结果" />
+</div>
+
+<script>
+  function formatRemain(ms: number): string {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  function bindCaptcha(root: HTMLElement) {
+    const token = root.querySelector<HTMLInputElement>('[data-captcha-token]');
+    const question = root.querySelector<HTMLElement>('[data-captcha-question]');
+    const left = root.querySelector<HTMLElement>('[data-captcha-left]');
+    const refresh = root.querySelector<HTMLButtonElement>('[data-captcha-refresh]');
+    const answer = root.querySelector<HTMLInputElement>('input[name="captcha"]');
+    const form = root.closest('form');
+    if (!token || !question || !left || !refresh) return;
+
+    let expires = Number(root.dataset.expires);
+    let timer = 0;
+
+    function expired() {
+      return Date.now() >= expires;
+    }
+
+    function paint() {
+      const remain = expires - Date.now();
+      if (remain <= 0) {
+        left.textContent = '已过期';
+        left.classList.add('expired');
+        return;
+      }
+      left.classList.remove('expired');
+      left.textContent = `剩余 ${formatRemain(remain)}`;
+    }
+
+    function start() {
+      window.clearInterval(timer);
+      paint();
+      timer = window.setInterval(paint, 250);
+    }
+
+    refresh.addEventListener('click', async () => {
+      refresh.disabled = true;
+      try {
+        const response = await fetch('/api/captcha', { credentials: 'same-origin', cache: 'no-store' });
+        if (!response.ok) return;
+        const data = (await response.json()) as { question?: string; token?: string; expiresAt?: number };
+        if (!data.question || !data.token || !data.expiresAt) return;
+        token.value = data.token;
+        question.textContent = `验证码：${data.question}`;
+        expires = data.expiresAt;
+        root.dataset.expires = String(expires);
+        if (answer) answer.value = '';
+        start();
+      } finally {
+        refresh.disabled = false;
+      }
+    });
+
+    form?.addEventListener('submit', (event) => {
+      if (!expired()) return;
+      event.preventDefault();
+      left.textContent = '已过期，请刷新验证码';
+      left.classList.add('expired');
+      refresh.focus();
+    });
+
+    start();
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-captcha]').forEach((root) => {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    bindCaptcha(root);
+  });
+</script>
+
+<style>
+  .captcha-box { display: grid; gap: 6px; }
+  .captcha-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .captcha-left { color: var(--accent-strong); font-size: 0.78rem; font-weight: 700; }
+  .captcha-left.expired { color: #fb7185; }
+  .captcha-refresh {
+    padding: 2px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .captcha-refresh:disabled { opacity: 0.6; cursor: wait; }
+</style>

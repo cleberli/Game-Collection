@@ -1,0 +1,176 @@
+---
+import { games } from '../data/games';
+import { formatIdentity } from '../lib/auth';
+import { bugCounts, bugStatusLabel, canModerateBugs, isBugStatus, listBugs } from '../lib/bugs';
+import Base from '../layouts/Base.astro';
+import { formatTime } from '../lib/forum';
+
+const user = Astro.locals.user;
+const staff = canModerateBugs(user);
+const statusParam = Astro.url.searchParams.get('status') ?? '';
+const status = isBugStatus(statusParam) ? statusParam : null;
+const reports = listBugs(status);
+const counts = bugCounts();
+const error = Astro.url.searchParams.get('error');
+const selectedGame = Astro.url.searchParams.get('game') ?? '';
+const catalog = [...games].sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+const gameKnown = catalog.some((game) => game.slug === selectedGame);
+const messages: Record<string, string> = {
+  invalid: '标题用 2 到 40 个字，说明不能空，最多 2000 字。',
+  type: '截图只支持 PNG、JPG、GIF 或 WebP。',
+  large: '截图不能超过 2MB。',
+  image: '截图上传失败，请换一张再试。',
+};
+
+function excerpt(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > 88 ? `${flat.slice(0, 88)}…` : flat;
+}
+---
+
+<Base title="反馈" description="提交和查看 Game Collection 收集到的问题反馈。">
+  <main id="content" class="container bugs">
+    <header class="head">
+      <div>
+        <p class="eyebrow">收集箱</p>
+        <h1>反馈</h1>
+        <p class="muted">网站或某个游戏出了问题，写清楚发生了什么。提交后会收进下面的列表。</p>
+      </div>
+    </header>
+
+    {
+      user ? (
+        <form class="composer" method="post" action="/api/bugs" enctype="multipart/form-data">
+          <input type="hidden" name="next" value="/bugs" />
+          <h2>提交一条</h2>
+          {error && messages[error] && <p class="error" role="alert">{messages[error]}</p>}
+          <label>
+            标题
+            <input class="input" name="title" required minlength="2" maxlength="40" placeholder="一句话说清问题" />
+          </label>
+          <label>
+            相关内容
+            <select class="select" name="game">
+              <option value="" selected={!gameKnown}>网站本身</option>
+              {catalog.map((game) => (
+                <option value={game.slug} selected={gameKnown && game.slug === selectedGame}>{game.title}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            说明
+            <textarea class="input body" name="body" required maxlength="2000" rows="5" placeholder="怎么操作会出现，期望是什么，实际又是什么" />
+          </label>
+          <label class="file">
+            截图（可选）
+            <input class="input" name="image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" />
+          </label>
+          <button class="btn btn-primary" type="submit">提交反馈</button>
+        </form>
+      ) : (
+        <p class="gate">
+          登录后才能提交反馈。
+          <a href="/login?next=/bugs">去登录</a>
+        </p>
+      )
+    }
+
+    <section class="inbox">
+      <div class="tabs" aria-label="处理状态">
+        <a class:list={['tab', { on: !status }]} href="/bugs">全部 {counts.all}</a>
+        <a class:list={['tab', { on: status === 'open' }]} href="/bugs?status=open">待处理 {counts.open}</a>
+        <a class:list={['tab', { on: status === 'doing' }]} href="/bugs?status=doing">处理中 {counts.doing}</a>
+        <a class:list={['tab', { on: status === 'done' }]} href="/bugs?status=done">已修好 {counts.done}</a>
+      </div>
+      {
+        reports.length === 0 ? (
+          <p class="empty">还没有反馈。遇到问题可以提交一条。</p>
+        ) : (
+          <ol>
+            {reports.map((bug) => (
+              <li>
+                <article class="card">
+                  <header>
+                    <span class:list={['state', bug.status]}>{bugStatusLabel[bug.status]}</span>
+                    <span class="meta">
+                      {bug.gameTitle ?? '网站本身'} · {formatIdentity(bug.username, bug.nameNo)} · {formatTime(bug.createdAt)}
+                    </span>
+                  </header>
+                  <h2><a href={`/bugs/${bug.id}`}>{bug.title}</a></h2>
+                  <p>{excerpt(bug.body)}</p>
+                  {staff && (
+                    <form method="post" action="/api/bugs">
+                      <input type="hidden" name="action" value="status" />
+                      <input type="hidden" name="id" value={bug.id} />
+                      <input type="hidden" name="next" value={status ? `/bugs?status=${status}` : '/bugs'} />
+                      <label>
+                        状态
+                        <select class="select compact" name="status">
+                          <option value="open" selected={bug.status === 'open'}>待处理</option>
+                          <option value="doing" selected={bug.status === 'doing'}>处理中</option>
+                          <option value="done" selected={bug.status === 'done'}>已修好</option>
+                        </select>
+                      </label>
+                      <button class="btn" type="submit">更新</button>
+                    </form>
+                  )}
+                </article>
+              </li>
+            ))}
+          </ol>
+        )
+      }
+    </section>
+  </main>
+</Base>
+
+<style>
+  .bugs { max-width: 820px; padding-block: 28px 64px; }
+  h1 { text-shadow: 4px 4px 0 #2e1065; }
+  .head { margin-bottom: 18px; }
+  .composer, .gate, .card, .empty {
+    margin-bottom: 12px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  .composer { display: grid; gap: 12px; }
+  .composer h2 { margin: 0; font-size: 1.05rem; }
+  label { display: grid; gap: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 700; }
+  .body { min-height: 120px; resize: vertical; }
+  .file input { padding: 8px; }
+  .error { margin: 0; color: #fb7185; font-weight: 700; }
+  .gate { color: var(--text-muted); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .tab {
+    padding: 6px 14px;
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .tab.on { background: var(--surface); color: var(--text); }
+  .inbox ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .card { margin: 0; }
+  .card header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .card h2 { margin: 8px 0 6px; font-size: 1.1rem; }
+  .card h2 a { color: var(--text); text-decoration: none; }
+  .card h2 a:hover { color: var(--accent-strong); }
+  .card p { margin: 0; color: var(--text-muted); }
+  .meta { color: var(--text-faint); font-size: 0.85rem; }
+  .state {
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 800;
+  }
+  .state.open { color: #1b1538; background: #f7c948; }
+  .state.doing { color: var(--accent-ink); background: var(--accent); }
+  .state.done { color: #052e16; background: #86efac; }
+  .card form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 12px; }
+  .card form label { margin: 0; }
+  .compact { width: auto; min-height: 40px; }
+  .card form .btn { min-height: 40px; padding: 8px 14px; }
+  .empty { margin: 0; color: var(--text-muted); }
+</style>

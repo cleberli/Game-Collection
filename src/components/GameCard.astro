@@ -1,0 +1,224 @@
+---
+import { coverOf } from '../data/covers';
+import { gameSearchText, hostOf, isRoundup, needsProxy, proxyNote, type Game } from '../data/games';
+
+interface Props {
+  game: Game;
+  hidden?: boolean;
+}
+
+const { game, hidden = false } = Astro.props;
+const roundup = isRoundup(game.playUrl);
+const proxy = needsProxy(game.playUrl);
+const cover = coverOf(game.slug);
+---
+
+<article
+  class="card"
+  data-card
+  data-lane={roundup ? 'source' : 'play'}
+  data-genre={game.genre}
+  data-platform={game.platform}
+  data-search={gameSearchText(game)}
+  hidden={hidden}
+>
+  <a class="media" href={`/games/${game.slug}/`} tabindex="-1" aria-hidden="true" style={`--hue: ${(game.id * 37) % 360}`}>
+    {cover ? <img src={cover} alt="" /> : <span class="num">{String(game.id).padStart(2, '0')}</span>}
+    {roundup ? <span class="badge badge-accent overlay">需部署</span> : null}
+    {!roundup && proxy ? <span class="badge badge-accent overlay">需梯子</span> : null}
+  </a>
+  <div class="body">
+    <p class="kicker">NO.{String(game.id).padStart(2, '0')}</p>
+    <h2><a class="title-link" href={`/games/${game.slug}/`}>{game.title}</a></h2>
+    <p class="desc">{game.summary}</p>
+    <ul class="tags">
+      <li class="badge badge-accent">{game.platform}</li>
+      <li class="badge">{game.genre}</li>
+      <li class="badge dashed stack">{game.stack}</li>
+    </ul>
+    <div class="go">
+      {proxy && <span class="proxy-note">{proxyNote}</span>}
+      <a class="btn btn-primary out" href={game.playUrl} target="_blank" rel="noopener noreferrer">
+        {roundup ? '查看来源' : '前往游戏'}
+        {roundup && <span>{hostOf(game.playUrl)}</span>}
+      </a>
+    </div>
+  </div>
+</article>
+
+<style>
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s;
+  }
+
+  .card[hidden] { display: none; }
+
+  .card:hover,
+  .card:focus-within {
+    transform: translate(-3px, -3px);
+    border-color: var(--accent);
+    box-shadow: 6px 6px 0 0 #2e1065;
+  }
+
+  .media {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 30% 20%, hsl(var(--hue) 70% 62% / 0.55), transparent 58%),
+      linear-gradient(160deg, #2a2158, #14112a);
+    text-decoration: none;
+  }
+
+  .media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .num {
+    font-family: var(--font-display);
+    font-size: clamp(1.1rem, 2vw, 1.5rem);
+    color: #fff;
+    text-shadow: 4px 4px 0 #2e1065;
+  }
+
+  .overlay {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: rgb(12 10 22 / 0.85);
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    padding: 16px 18px 18px;
+  }
+
+  .kicker {
+    margin: 0 0 6px;
+    color: var(--text-faint);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.75rem;
+  }
+
+  h2 { margin: 0 0 8px; font-size: 1.125rem; }
+
+  .title-link {
+    color: var(--text);
+    text-decoration: none;
+  }
+  .title-link:hover { color: var(--accent-strong); }
+
+  .desc {
+    margin: 0 0 14px;
+    color: var(--text-muted);
+    font-size: 0.925rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .dashed { border-style: dashed; }
+
+  .go {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: auto;
+  }
+
+  .out {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+  }
+
+  .out span {
+    font-size: 0.75rem;
+    font-weight: 600;
+    opacity: 0.75;
+  }
+
+  @media (max-width: 700px) {
+    .card {
+      flex-direction: row;
+      min-height: 0;
+    }
+
+    .card:hover,
+    .card:focus-within {
+      transform: none;
+      box-shadow: none;
+    }
+
+    .media {
+      flex: 0 0 108px;
+      width: 108px;
+      aspect-ratio: 1;
+      align-self: stretch;
+    }
+
+    .overlay {
+      top: 6px;
+      left: 6px;
+      font-size: 0.7rem;
+      padding: 2px 6px;
+    }
+
+    .body {
+      padding: 10px 12px;
+      min-width: 0;
+    }
+
+    .kicker { display: none; }
+
+    h2 {
+      margin: 0 0 4px;
+      font-size: 0.98rem;
+      line-height: 1.3;
+    }
+
+    .desc {
+      margin: 0 0 8px;
+      font-size: 0.82rem;
+      -webkit-line-clamp: 1;
+    }
+
+    .tags { margin: 0 0 8px; gap: 4px; }
+    .stack { display: none; }
+
+    .go { gap: 4px; }
+
+    .out {
+      min-height: 36px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+    }
+
+    .proxy-note { font-size: 0.7rem; }
+  }
+</style>

@@ -1,0 +1,82 @@
+---
+import { formatIdentity } from '../../lib/auth';
+import { bugStatusLabel, canModerateBugs, getBug } from '../../lib/bugs';
+import Base from '../../layouts/Base.astro';
+import { formatTime } from '../../lib/forum';
+
+const id = Number(Astro.params.id);
+const bug = Number.isInteger(id) ? getBug(id) : undefined;
+if (!bug) return Astro.redirect('/bugs');
+
+const user = Astro.locals.user;
+const staff = canModerateBugs(user);
+const sent = Astro.url.searchParams.get('sent') === '1';
+const here = `/bugs/${bug.id}`;
+---
+
+<Base title={bug.title} description={bug.body.slice(0, 80)}>
+  <main id="content" class="container report">
+    <p class="back">
+      <a class="btn" href="/bugs">返回反馈列表</a>
+    </p>
+    {sent && <p class="ok" role="status">已经收下这条反馈。</p>}
+    <article class="sheet">
+      <header>
+        <span class:list={['state', bug.status]}>{bugStatusLabel[bug.status]}</span>
+        <span class="meta">
+          {bug.gameTitle ?? '网站本身'} · {formatIdentity(bug.username, bug.nameNo)} · {formatTime(bug.createdAt)}
+        </span>
+      </header>
+      <h1>{bug.title}</h1>
+      <p class="text">{bug.body}</p>
+      {bug.image && <img class="shot" src={bug.image} alt="" />}
+      {
+        staff && (
+          <form method="post" action="/api/bugs">
+            <input type="hidden" name="action" value="status" />
+            <input type="hidden" name="id" value={bug.id} />
+            <input type="hidden" name="next" value={here} />
+            <label>
+              处理状态
+              <select class="select" name="status">
+                <option value="open" selected={bug.status === 'open'}>待处理</option>
+                <option value="doing" selected={bug.status === 'doing'}>处理中</option>
+                <option value="done" selected={bug.status === 'done'}>已修好</option>
+              </select>
+            </label>
+            <button class="btn btn-primary" type="submit">更新状态</button>
+          </form>
+        )
+      }
+    </article>
+  </main>
+</Base>
+
+<style>
+  .report { max-width: 760px; padding-block: 28px 64px; }
+  .back { margin: 0 0 12px; }
+  .back .btn { color: var(--text); text-decoration: none; }
+  .ok { color: #86efac; font-weight: 700; }
+  .sheet {
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  h1 { margin: 12px 0 10px; text-shadow: 4px 4px 0 #2e1065; }
+  .text { white-space: pre-wrap; }
+  .meta { color: var(--text-faint); font-size: 0.9rem; }
+  .state {
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 800;
+  }
+  .state.open { color: #1b1538; background: #f7c948; }
+  .state.doing { color: var(--accent-ink); background: var(--accent); }
+  .state.done { color: #052e16; background: #86efac; }
+  .shot { display: block; max-width: min(480px, 100%); margin: 12px 0; border-radius: 12px; }
+  form { display: grid; gap: 10px; margin-top: 16px; max-width: 280px; }
+  label { display: grid; gap: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 700; }
+</style>

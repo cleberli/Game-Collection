@@ -1,0 +1,912 @@
+---
+import { formatIdentity } from '../../lib/auth';
+import Base from '../../layouts/Base.astro';
+import { stripRichBody } from '../../lib/richbody';
+import { formatTime, getBar, listBars, listBuiltinStickers, listMyStickers, listThreads } from '../../lib/forum';
+
+const slug = Astro.params.bar ?? '';
+const bar = getBar(slug);
+if (!bar) return Astro.redirect('/community');
+const threads = listThreads(slug);
+const user = Astro.locals.user;
+const error = Astro.url.searchParams.get('error');
+const openCompose = Boolean(error) || Astro.url.searchParams.get('compose') === '1';
+const here = `/community/${slug}`;
+const replies = threads.reduce((sum, thread) => sum + thread.comments, 0);
+const mine = user ? listMyStickers(user.id) : [];
+const pack = listBuiltinStickers();
+const allBars = listBars();
+const activeBars = allBars.filter((item) => item.slug === 'general' || item.posts > 0);
+const quietBars = allBars.filter((item) => item.slug !== 'general' && item.posts === 0);
+const currentBarMeta = allBars.find((item) => item.slug === bar.slug);
+const currentBarLabel = currentBarMeta?.posts
+  ? `${bar.title}吧 · ${currentBarMeta.posts} 贴`
+  : `${bar.title}吧`;
+const emojis = [
+  '😀', '😁', '😂', '🤣', '😅', '😊', '😉', '😍', '😘', '😜', '🤗', '🤩',
+  '😭', '😢', '😤', '😡', '😱', '😴', '🤔', '🙄', '😏', '😎', '🥳', '😇',
+  '👍', '👎', '👏', '🙏', '💪', '✌️', '👌', '🤝', '👋', '💯',
+  '❤️', '🧡', '💛', '💚', '💙', '💜', '🔥', '✨', '⭐', '🎉',
+  '🎮', '🎯', '🎲', '🏆', '👀', '💀', '👻', '🐱', '🐶', '🍀',
+];
+const errorText: Record<string, string> = {
+  post: '标题用 2 到 40 个字，正文不能空，最多 20000 字。',
+  image: '图片需要是 2MB 以内的 PNG、JPG、GIF 或 WebP。',
+  type: '图片格式不对，请用 PNG、JPG、GIF 或 WebP。',
+  large: '图片不能超过 2MB。',
+  moderated: '内容未通过审核，请修改后再发。',
+  mod_down: '审核服务暂不可用，请稍后再试。',
+};
+
+function excerpt(text: string): string {
+  const flat = stripRichBody(text);
+  return flat.length > 72 ? `${flat.slice(0, 72)}…` : flat;
+}
+---
+
+<Base title={`${bar.title}吧`} description={`${bar.title}吧的帖子列表。`}>
+  <main id="content" class="bar-page">
+    <section class="banner">
+      <a class="btn back" href="/community">返回</a>
+      <div class="banner-main">
+        <span class="mark">{bar.title.slice(0, 1)}</span>
+        <div>
+          <h1>{bar.title}吧</h1>
+          <p>{threads.length} 贴 · {replies} 回复{bar.slug === 'general' ? ' · 和具体游戏无关的话题' : ''}</p>
+        </div>
+      </div>
+      <div class="banner-actions">
+        {
+          user ? (
+            <label class="btn btn-primary compose-toggle" for="compose">发帖</label>
+          ) : (
+            <a class="btn btn-primary" href={`/login?next=${encodeURIComponent(here)}`}>登录后发帖</a>
+          )
+        }
+      </div>
+    </section>
+
+    <div class="layout">
+      <section class="feed">
+        <div class="tabs" aria-label="帖子排序">
+          <span class="tab on">最新</span>
+        </div>
+        {
+          user && (
+            <>
+              <input id="compose" class="compose-check" type="checkbox" checked={openCompose} />
+              <form class="composer" method="post" action="/api/posts" enctype="multipart/form-data" data-composer>
+                <input type="hidden" name="next" value={here} data-compose-next />
+                <div class="composer-head">
+                  <h2>发帖</h2>
+                  <p class="hint">图文混排：文字和图片可以穿插，类似贴吧长帖。</p>
+                </div>
+                {error && errorText[error] && <p class="error" role="alert">{errorText[error]}</p>}
+                <div class="to-bar" data-bar-picker>
+                  <span class="field-label">发布到吧</span>
+                  <input type="hidden" name="bar" value={bar.slug} required data-bar-value />
+                  <button class="input bar-trigger" type="button" data-bar-trigger aria-haspopup="listbox" aria-expanded="false">
+                    <span data-bar-label>{currentBarLabel}</span>
+                    <span class="bar-caret" aria-hidden="true">▾</span>
+                  </button>
+                  <div class="bar-panel" hidden data-bar-panel>
+                    <input
+                      class="input bar-search"
+                      type="search"
+                      placeholder="搜索吧名，如 PokéBonk、综合讨论"
+                      autocomplete="off"
+                      data-bar-search
+                    />
+                    <ul class="bar-list" role="listbox" data-bar-list>
+                      {
+                        [...activeBars, ...quietBars].map((item) => (
+                          <li>
+                            <button
+                              type="button"
+                              role="option"
+                              data-bar-option
+                              data-slug={item.slug}
+                              data-title={`${item.title}吧`}
+                              data-meta={item.posts ? `${item.posts} 贴` : ''}
+                              aria-selected={item.slug === bar.slug ? 'true' : 'false'}
+                            >
+                              <span>{item.title}吧</span>
+                              {item.posts ? <em>{item.posts} 贴</em> : null}
+                            </button>
+                          </li>
+                        ))
+                      }
+                    </ul>
+                    <p class="bar-empty" hidden data-bar-empty>没有匹配的吧</p>
+                  </div>
+                </div>
+                <label>
+                  标题
+                  <input class="input" name="title" required minlength="2" maxlength="40" placeholder="写清你要说的事" data-title />
+                </label>
+                <div class="body-field">
+                  <span class="field-label" id="body-label">正文</span>
+                  <div
+                    class="input body rich-editor is-blank"
+                    contenteditable="true"
+                    role="textbox"
+                    aria-multiline="true"
+                    aria-labelledby="body-label"
+                    tabindex="0"
+                    data-editor
+                    data-placeholder="点这里输入正文。可再点下方工具插入表情或图片。"
+                  ><br /></div>
+                  <textarea class="visually-hidden" name="body" required maxlength="20000" data-body></textarea>
+                </div>
+                <div class="toolbar" aria-label="插入工具">
+                  <button class="tool" type="button" data-panel-toggle="emoji" aria-expanded="false">表情</button>
+                  <button class="tool" type="button" data-panel-toggle="sticker" aria-expanded="false">表情包</button>
+                  <button class="tool" type="button" data-pick-image>插入图片</button>
+                  <input class="visually-hidden" type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-image />
+                </div>
+                <div class="panel" data-panel="emoji" hidden={true}>
+                  <div class="emoji-row" aria-label="表情">
+                    {emojis.map((emoji) => <button type="button" data-emoji={emoji}>{emoji}</button>)}
+                  </div>
+                </div>
+                <div class="panel" data-panel="sticker" hidden={true}>
+                  {
+                    mine.length === 0 ? (
+                      <p class="muted">表情栏还是空的。点下方表情包加进来，或上传一张。</p>
+                    ) : (
+                      <div class="stickers">
+                        {mine.map((sticker) => (
+                          <button type="button" data-insert-sticker={sticker.path} title="插入正文">
+                            <img src={sticker.path} alt="" />
+                          </button>
+                        ))}
+                      </div>
+                    )
+                  }
+                  <p class="panel-label">表情包 · 点一下加到我的表情栏</p>
+                  <div class="stickers pack">
+                    {
+                      pack.map((sticker) => (
+                        <button type="button" data-add-pack={sticker.id} title="加到我的表情栏">
+                          <img src={sticker.path} alt="" />
+                        </button>
+                      ))
+                    }
+                  </div>
+                  <label class="file">
+                    上传到我的表情栏
+                    <span class="picker">
+                      <input class="visually-hidden" type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-pack />
+                      <button class="btn" type="button" data-pick-pack>选择图片</button>
+                      <span data-file-name="pack">还没选择</span>
+                      <button class="btn" type="button" data-upload-pack>添加</button>
+                    </span>
+                  </label>
+                </div>
+                <p class="count"><span data-count>0</span> / 20000</p>
+                <div class="composer-actions">
+                  <button class="btn btn-primary" type="submit">发表</button>
+                  <label class="btn" for="compose">取消</label>
+                </div>
+              </form>
+            </>
+          )
+        }
+        {
+          threads.length === 0 ? (
+            <p class="empty">这个吧还没有帖子。</p>
+          ) : (
+            <ol class="threads">
+              {threads.map((thread) => (
+                <li class:list={[{ pinned: thread.pinned }]}>
+                  {thread.image && !thread.image.startsWith('/stickers/') ? (
+                    <img class="thumb" src={thread.image} alt="" />
+                  ) : (
+                    <span class="avatar">{thread.username.slice(0, 1).toUpperCase()}</span>
+                  )}
+                  <div>
+                    <a class="title" href={`${here}/${thread.id}`}>
+                      {thread.pinned ? <em class="pin">置顶</em> : null}
+                      {thread.title}
+                    </a>
+                    <p class="excerpt">{excerpt(thread.body)}</p>
+                    <p class="meta">
+                      {thread.admin ? <em class="role">管理员</em> : null}
+                      <a class="who" href={`/u/${thread.userId}`}>{formatIdentity(thread.username, thread.nameNo)}</a>
+                      · {formatTime(thread.createdAt)} · {thread.comments} 回复 · {thread.likes} 赞
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )
+        }
+      </section>
+
+      <aside class="side">
+        <section class="card">
+          <h2>{user ? '我的' : '登录后发帖'}</h2>
+          {
+            user ? (
+              <p>已登录为 {formatIdentity(user.displayName, user.nameNo)}。帖子会显示这个名字。</p>
+            ) : (
+              <p>看帖不用登录。发帖、回复和点赞需要账号。</p>
+            )
+          }
+          {
+            user ? (
+              <label class="btn btn-primary wide" for="compose">发帖</label>
+            ) : (
+              <a class="btn btn-primary wide" href={`/login?next=${encodeURIComponent(here)}`}>登录</a>
+            )
+          }
+        </section>
+        <section class="card">
+          <h2>本吧</h2>
+          <p>{bar.slug === 'general' ? '综合讨论。和某一款游戏无关的话题发在这里。' : `讨论 ${bar.title}。玩法、截图和问题都可以发。`}</p>
+          <p class="quiet">建吧之后，帖子按最新回复排在上面。置顶帖会留在最前。</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+</Base>
+
+<script>
+  const composer = document.querySelector<HTMLFormElement>('[data-composer]');
+  if (composer) {
+    const editor = composer.querySelector<HTMLElement>('[data-editor]');
+    const body = composer.querySelector<HTMLTextAreaElement>('[data-body]');
+    const count = composer.querySelector<HTMLElement>('[data-count]');
+    const imageInput = composer.querySelector<HTMLInputElement>('[data-image]');
+    const packInput = composer.querySelector<HTMLInputElement>('[data-pack]');
+    const packName = composer.querySelector<HTMLElement>('[data-file-name="pack"]');
+    const pickImageBtn = composer.querySelector<HTMLButtonElement>('[data-pick-image]');
+    const nextInput = composer.querySelector<HTMLInputElement>('[data-compose-next]');
+    const barPicker = composer.querySelector<HTMLElement>('[data-bar-picker]');
+    const barValue = composer.querySelector<HTMLInputElement>('[data-bar-value]');
+    const barTrigger = composer.querySelector<HTMLButtonElement>('[data-bar-trigger]');
+    const barLabel = composer.querySelector<HTMLElement>('[data-bar-label]');
+    const barPanel = composer.querySelector<HTMLElement>('[data-bar-panel]');
+    const barSearch = composer.querySelector<HTMLInputElement>('[data-bar-search]');
+    const barEmpty = composer.querySelector<HTMLElement>('[data-bar-empty]');
+    const barOptions = Array.from(composer.querySelectorAll<HTMLButtonElement>('[data-bar-option]'));
+
+    function syncComposeNext() {
+      if (!barValue || !nextInput || !barValue.value) return;
+      nextInput.value = `/community/${barValue.value}`;
+    }
+
+    function setBar(slug: string, title: string, meta: string) {
+      if (!barValue || !barLabel) return;
+      barValue.value = slug;
+      barLabel.textContent = meta ? `${title} · ${meta}` : title;
+      for (const option of barOptions) {
+        option.setAttribute('aria-selected', String(option.dataset.slug === slug));
+      }
+      syncComposeNext();
+    }
+
+    function closeBarPanel() {
+      if (!barPanel || !barTrigger) return;
+      barPanel.hidden = true;
+      barTrigger.setAttribute('aria-expanded', 'false');
+    }
+
+    function openBarPanel() {
+      if (!barPanel || !barTrigger || !barSearch) return;
+      barPanel.hidden = false;
+      barTrigger.setAttribute('aria-expanded', 'true');
+      barSearch.value = '';
+      filterBars('');
+      barSearch.focus();
+    }
+
+    function filterBars(query: string) {
+      const q = query.trim().toLocaleLowerCase();
+      let shown = 0;
+      for (const option of barOptions) {
+        const title = (option.dataset.title || '').toLocaleLowerCase();
+        const slug = (option.dataset.slug || '').toLocaleLowerCase();
+        const hit = !q || title.includes(q) || slug.includes(q);
+        const row = option.closest('li');
+        if (row) row.hidden = !hit;
+        if (hit) shown += 1;
+      }
+      if (barEmpty) barEmpty.hidden = shown > 0;
+    }
+
+    barTrigger?.addEventListener('click', () => {
+      if (barPanel?.hidden) openBarPanel();
+      else closeBarPanel();
+    });
+    barSearch?.addEventListener('input', () => filterBars(barSearch.value));
+    barOptions.forEach((option) => {
+      option.addEventListener('click', () => {
+        setBar(option.dataset.slug || '', option.dataset.title || '', option.dataset.meta || '');
+        closeBarPanel();
+      });
+    });
+    document.addEventListener('click', (event) => {
+      if (!barPicker || !barPanel || barPanel.hidden) return;
+      if (event.target instanceof Node && !barPicker.contains(event.target)) closeBarPanel();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeBarPanel();
+    });
+    syncComposeNext();
+
+    function allowedSrc(src: string) {
+      return /^\/media\/[0-9]+-[a-f0-9]+\.(png|jpg|gif|webp)$/.test(src) || /^\/stickers\/[A-Za-z0-9._/-]+$/.test(src);
+    }
+
+    function serializeEditor() {
+      if (!editor || !body) return;
+      const parts: string[] = [];
+      const walk = (node: Node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const text = node.textContent ?? '';
+          if (text) parts.push(text);
+          return;
+        }
+        if (!(node instanceof HTMLElement)) return;
+        if (node.matches('img[data-rich-img]')) {
+          const src = node.getAttribute('src') || '';
+          if (allowedSrc(src)) parts.push(`\n\n![img](${src})\n\n`);
+          return;
+        }
+        if (node.matches('br')) {
+          parts.push('\n');
+          return;
+        }
+        if (node.matches('div,p,figure')) {
+          if (parts.length && !parts[parts.length - 1].endsWith('\n')) parts.push('\n');
+          for (const child of Array.from(node.childNodes)) walk(child);
+          if (!parts[parts.length - 1]?.endsWith('\n')) parts.push('\n');
+          return;
+        }
+        for (const child of Array.from(node.childNodes)) walk(child);
+      };
+      for (const child of Array.from(editor.childNodes)) walk(child);
+      body.value = parts.join('').replace(/\n{3,}/g, '\n\n').trim();
+      if (count) count.textContent = String(body.value.length);
+      editor.classList.toggle('is-blank', editor.innerText.trim().length === 0 && !editor.querySelector('img'));
+    }
+
+    function placeCaretAfter(node: Node) {
+      const selection = window.getSelection();
+      if (!selection) return;
+      const range = document.createRange();
+      range.setStartAfter(node);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    function insertNode(node: Node) {
+      if (!editor) return;
+      editor.focus();
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0 || !editor.contains(selection.anchorNode)) {
+        editor.appendChild(node);
+        const spacer = document.createElement('div');
+        spacer.innerHTML = '<br>';
+        editor.appendChild(spacer);
+        placeCaretAfter(spacer);
+        serializeEditor();
+        return;
+      }
+      const range = selection.getRangeAt(0);
+      range.deleteContents();
+      range.insertNode(node);
+      const after = document.createElement('div');
+      after.innerHTML = '<br>';
+      if (node.parentNode) node.parentNode.insertBefore(after, node.nextSibling);
+      placeCaretAfter(after);
+      serializeEditor();
+    }
+
+    function insertImage(src: string, sticker = false) {
+      const wrap = document.createElement('figure');
+      wrap.className = sticker ? 'rich-sticker' : 'rich-figure';
+      wrap.contentEditable = 'false';
+      const img = document.createElement('img');
+      img.src = src;
+      img.alt = '';
+      img.dataset.richImg = '1';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'rich-remove';
+      remove.textContent = '去掉';
+      remove.addEventListener('click', () => {
+        wrap.remove();
+        serializeEditor();
+      });
+      wrap.append(img, remove);
+      insertNode(wrap);
+    }
+
+    function insertText(text: string) {
+      if (!editor) return;
+      editor.focus();
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) {
+        editor.append(text);
+        serializeEditor();
+        return;
+      }
+      const range = selection.getRangeAt(0);
+      range.deleteContents();
+      const node = document.createTextNode(text);
+      range.insertNode(node);
+      placeCaretAfter(node);
+      serializeEditor();
+    }
+
+    function setPanel(name: string | null) {
+      for (const panel of composer.querySelectorAll<HTMLElement>('[data-panel]')) {
+        panel.hidden = panel.dataset.panel !== name;
+      }
+      for (const btn of composer.querySelectorAll<HTMLButtonElement>('[data-panel-toggle]')) {
+        const on = btn.dataset.panelToggle === name;
+        btn.setAttribute('aria-expanded', String(on));
+        btn.classList.toggle('on', on);
+      }
+    }
+
+    function ensureEditorReady() {
+      if (!editor) return;
+      // contenteditable 在 display:none 里初始化后，部分浏览器要点不进去
+      if (!editor.innerHTML.trim() || editor.innerHTML === '<br>') {
+        editor.innerHTML = '<br>';
+      }
+      serializeEditor();
+    }
+
+    serializeEditor();
+    editor?.addEventListener('input', serializeEditor);
+    editor?.addEventListener('blur', serializeEditor);
+    editor?.addEventListener('paste', (event) => {
+      event.preventDefault();
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      insertText(text);
+    });
+    editor?.addEventListener('click', () => editor.focus());
+    composer.querySelector('.body-field')?.addEventListener('click', (event) => {
+      if (event.target === editor || (event.target instanceof Node && editor?.contains(event.target))) return;
+      editor?.focus();
+    });
+
+    const composeCheck = document.querySelector<HTMLInputElement>('.compose-check');
+    composeCheck?.addEventListener('change', () => {
+      if (!composeCheck.checked) return;
+      requestAnimationFrame(() => {
+        ensureEditorReady();
+        editor?.focus();
+      });
+    });
+    if (composeCheck?.checked) ensureEditorReady();
+
+    composer.addEventListener('submit', (event) => {
+      serializeEditor();
+      if (!body?.value.trim()) {
+        event.preventDefault();
+        editor?.focus();
+      }
+    });
+
+    composer.querySelectorAll<HTMLButtonElement>('[data-panel-toggle]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const name = button.dataset.panelToggle ?? '';
+        const open = button.getAttribute('aria-expanded') === 'true';
+        setPanel(open ? null : name);
+      });
+    });
+
+    composer.querySelectorAll<HTMLButtonElement>('[data-emoji]').forEach((button) => {
+      button.addEventListener('click', () => insertText(button.dataset.emoji ?? ''));
+    });
+
+    composer.querySelectorAll<HTMLButtonElement>('[data-insert-sticker]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const src = button.dataset.insertSticker ?? '';
+        if (!src) return;
+        setPanel(null);
+        insertImage(src, true);
+      });
+    });
+
+    pickImageBtn?.addEventListener('click', () => {
+      setPanel(null);
+      imageInput?.click();
+    });
+    composer.querySelector<HTMLButtonElement>('[data-pick-pack]')?.addEventListener('click', () => packInput?.click());
+
+    imageInput?.addEventListener('change', async () => {
+      const file = imageInput.files?.[0];
+      if (!file) return;
+      pickImageBtn && (pickImageBtn.disabled = true);
+      const form = new FormData();
+      form.set('image', file);
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', body: form, credentials: 'same-origin' });
+        const data = (await res.json()) as { path?: string; error?: string };
+        if (!res.ok || !data.path) throw new Error(data.error || 'image');
+        insertImage(data.path);
+      } catch {
+        alert('图片上传失败，请用 2MB 以内的 PNG / JPG / GIF / WebP。');
+      } finally {
+        imageInput.value = '';
+        pickImageBtn && (pickImageBtn.disabled = false);
+      }
+    });
+
+    packInput?.addEventListener('change', () => {
+      if (packName) packName.textContent = packInput.files?.[0]?.name || '还没选择';
+    });
+
+    composer.querySelectorAll<HTMLButtonElement>('[data-add-pack]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const id = button.dataset.addPack;
+        if (!id) return;
+        const form = new FormData();
+        form.set('sticker', id);
+        form.set('next', location.pathname);
+        const res = await fetch('/api/stickers', {
+          method: 'POST',
+          body: form,
+          credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' },
+        });
+        if (res.redirected || res.ok) location.reload();
+      });
+    });
+
+    composer.querySelector<HTMLButtonElement>('[data-upload-pack]')?.addEventListener('click', async () => {
+      if (!packInput?.files?.length) return;
+      const form = new FormData();
+      form.set('pack', packInput.files[0]);
+      form.set('next', location.pathname);
+      const res = await fetch('/api/stickers', {
+        method: 'POST',
+        body: form,
+        credentials: 'same-origin',
+      });
+      if (res.redirected || res.ok) location.reload();
+    });
+  }
+</script>
+
+<style>
+  .bar-page { width: min(1080px, calc(100% - 28px)); margin: 24px auto 48px; }
+  .banner {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 16px;
+    align-items: center;
+    margin-bottom: 16px;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--bg-raised);
+  }
+  .back { justify-self: start; color: var(--text); text-decoration: none; white-space: nowrap; }
+  .banner-main { display: flex; gap: 14px; align-items: center; min-width: 0; }
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 1.4rem;
+    font-weight: 800;
+  }
+  h1 { margin: 0; font-size: 1.6rem; }
+  .banner p, .card p { margin: 4px 0 0; color: var(--text-muted); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tab {
+    padding: 8px 14px;
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+  .tab.on { background: var(--surface); color: var(--text); }
+  .compose-check { position: absolute; opacity: 0; pointer-events: none; }
+  .feed:has(.compose-check:checked) > .tabs,
+  .feed:has(.compose-check:checked) > .threads,
+  .feed:has(.compose-check:checked) > .empty {
+    display: none;
+  }
+  .composer {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  /* 不用 display:none，避免 contenteditable 打开后无法输入 */
+  .compose-check:not(:checked) + .composer {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+    pointer-events: none;
+  }
+  .composer-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .composer h2 { margin: 0; font-size: 1.05rem; }
+  .hint { margin: 0; color: var(--text-faint); font-size: 0.85rem; }
+  label:not(.btn):not(.file) { display: grid; gap: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 700; }
+  .to-bar {
+    position: relative;
+    max-width: 420px;
+  }
+  .bar-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+  }
+  .bar-caret {
+    color: var(--text-faint);
+    font-size: 0.85rem;
+  }
+  .bar-panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--bg-raised);
+    box-shadow: 0 12px 28px rgb(0 0 0 / 0.35);
+  }
+  .bar-panel[hidden] { display: none !important; }
+  .bar-search { width: 100%; }
+  .bar-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: 240px;
+    overflow: auto;
+    display: grid;
+    gap: 2px;
+  }
+  .bar-list button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .bar-list button:hover,
+  .bar-list button[aria-selected='true'] {
+    background: var(--surface);
+  }
+  .bar-list em {
+    color: var(--text-faint);
+    font-style: normal;
+    font-size: 0.8rem;
+  }
+  .bar-empty {
+    margin: 0;
+    padding: 8px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+  .field-label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+  .body-field { display: grid; gap: 6px; }
+  .body { min-height: 140px; resize: vertical; }
+  .rich-editor {
+    position: relative;
+    min-height: 220px;
+    max-height: 520px;
+    overflow: auto;
+    white-space: pre-wrap;
+    line-height: 1.7;
+    cursor: text;
+    user-select: text;
+  }
+  .rich-editor.is-blank:before {
+    content: attr(data-placeholder);
+    position: absolute;
+    top: 10px;
+    left: 14px;
+    right: 14px;
+    color: var(--text-faint);
+    pointer-events: none;
+  }
+  .rich-editor:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .rich-figure,
+  .rich-sticker {
+    position: relative;
+    display: block;
+    margin: 12px 0;
+    padding: 0;
+  }
+  .rich-figure img {
+    display: block;
+    width: min(50%, 360px);
+    max-height: 220px;
+    object-fit: cover;
+    border-radius: 12px;
+  }
+  .rich-sticker img {
+    display: block;
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+  }
+  .rich-remove {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 4px 10px;
+    border: 1px solid rgb(255 255 255 / 0.28);
+    border-radius: 999px;
+    background: rgb(12 10 22 / 0.78);
+    color: #fff;
+    font: 700 0.75rem/1 var(--font-body);
+    cursor: pointer;
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tool {
+    padding: 7px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .tool:hover, .tool.on {
+    border-color: var(--accent);
+    color: #fff;
+    background: #5b21b6;
+  }
+  .panel {
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .panel[hidden] {
+    display: none !important;
+  }
+  .panel-label, .file, .count, .muted {
+    margin: 10px 0 0;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+  .count { text-align: right; margin: 0; }
+  .emoji-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .emoji-row button {
+    width: 36px;
+    height: 36px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    font-size: 1.2rem;
+    cursor: pointer;
+  }
+  .emoji-row button:hover { background: var(--bg-raised); border-color: var(--border); }
+  .stickers { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stickers button {
+    width: 52px;
+    height: 52px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-raised);
+    cursor: pointer;
+  }
+  .stickers button:hover { border-color: var(--accent); }
+  .stickers button.picked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .stickers img { width: 100%; height: 100%; object-fit: contain; }
+  .file { display: grid; gap: 8px; font-weight: 700; }
+  .picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .composer-actions { display: flex; gap: 8px; }
+  .error { margin: 0; color: #fb7185; font-weight: 700; }
+  .threads { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .threads li {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  .threads li.pinned { border-color: var(--accent); }
+  .avatar,
+  .thumb {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 800;
+    object-fit: cover;
+  }
+  .title { color: var(--text); font-size: 1.05rem; font-weight: 800; text-decoration: none; }
+  .title:hover { color: var(--accent-strong); }
+  .who { color: var(--text-muted); font-weight: 700; text-decoration: none; }
+  .who:hover { color: var(--accent-strong); }
+  .excerpt, .meta, .empty, .quiet { color: var(--text-muted); }
+  .excerpt, .meta { margin: 6px 0 0; }
+  .meta { font-size: 0.85rem; }
+  .empty { margin: 0; padding: 20px; border: 1px dashed var(--border); border-radius: var(--radius-lg); }
+  .pin, .role {
+    margin-right: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-style: normal;
+    font-weight: 800;
+    font-size: 0.75rem;
+  }
+  .pin { color: #1b1538; background: #f7c948; }
+  .role { color: var(--accent-ink); background: var(--accent); }
+  .side { display: grid; gap: 12px; }
+  .card {
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  .card h2 { margin: 0 0 8px; font-size: 1rem; }
+  .wide { width: 100%; margin-top: 12px; text-align: center; background: #5b21b6; border-color: #5b21b6; color: #fff; }
+  .banner-actions .btn-primary { background: #5b21b6; border-color: #5b21b6; color: #fff; }
+  .banner-actions .btn-primary:hover,
+  .wide:hover { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+  @media (max-width: 860px) {
+    .banner, .layout { grid-template-columns: 1fr; }
+  }
+</style>

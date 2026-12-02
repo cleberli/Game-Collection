@@ -1,0 +1,44 @@
+---
+import Base from '../../layouts/Base.astro';
+import { formatIdentity } from '../../lib/auth';
+
+const user = Astro.locals.user;
+if (!user) return Astro.redirect('/login?next=/account/edit');
+const error = Astro.url.searchParams.get('error');
+---
+
+<Base title="编辑资料" description="修改个人 ID 和个性签名。">
+  <main id="content" class="container editor">
+    <p class="back"><a href="/account">返回个人页</a></p>
+    <h1>编辑资料</h1>
+    <p class="muted">登录仍然使用账号名 {user.username}。个人 ID 可以和别人相同，保存后会显示成 {formatIdentity(user.displayName, user.nameNo)} 这种样子。</p>
+    {error === 'invalid' && <p class="bad" role="alert">个人 ID 用 2 到 20 位字母、数字或下划线，个性签名最多 80 个字。</p>}
+    <form method="post" action="/api/profile">
+      <label>
+        个人 ID
+        <input class="input" name="displayName" value={user.displayName} required minlength="2" maxlength="20" autocomplete="nickname" />
+      </label>
+      <label>
+        个性签名
+        <textarea class="input" name="bio" maxlength="80" rows="3" placeholder="写一句介绍自己的话">{user.bio}</textarea>
+      </label>
+      <div class="actions">
+        <button class="btn btn-primary" type="submit">保存</button>
+        <a class="btn" href="/account">取消</a>
+      </div>
+    </form>
+  </main>
+</Base>
+
+<style>
+  .editor { max-width: 560px; padding-block: 28px 64px; }
+  .back { margin-bottom: 18px; }
+  .back a { color: var(--text-muted); font-weight: 700; text-decoration: none; }
+  .back a:hover { color: var(--text); }
+  h1 { text-shadow: 4px 4px 0 #2e1065; }
+  form { display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 700; }
+  textarea.input { min-height: 96px; resize: vertical; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .bad { color: #fda4af; font-weight: 700; }
+</style>

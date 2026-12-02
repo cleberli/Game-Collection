@@ -1,0 +1,59 @@
+---
+import MathCaptcha from '../components/MathCaptcha.astro';
+import Base from '../layouts/Base.astro';
+
+const user = Astro.locals.user;
+const error = Astro.url.searchParams.get('error');
+const next = Astro.url.searchParams.get('next') ?? '/account';
+if (user) return Astro.redirect('/account');
+
+const messages: Record<string, string> = {
+  invalid: '账号名和个人 ID 都用 2 到 20 位字母、数字或下划线，密码需要 8 到 72 位。',
+  mismatch: '两次输入的密码不一样。',
+  taken: '这个用户名已经有人用了。',
+  captcha: '验证码不对或已过期，请重试。',
+};
+---
+
+<Base title="注册" description="注册 Game Collection 账号。">
+  <main id="content" class="container auth">
+    <p class="eyebrow">账号</p>
+    <h1>注册</h1>
+    <p class="muted">个人 ID 可以和别人相同，后面会自动带上 #序号。</p>
+    {error && messages[error] && <p class="error" role="alert">{messages[error]}</p>}
+    <form method="post" action="/api/register">
+      <input type="hidden" name="next" value={next} />
+      <label>
+        <span class="label-row"><span>账号名</span><span class="hint">用来登录</span></span>
+        <input class="input" name="username" autocomplete="username" required minlength="2" maxlength="20" />
+      </label>
+      <label>
+        <span class="label-row"><span>个人 ID</span><span class="hint">显示名称，可以修改</span></span>
+        <input class="input" name="displayName" autocomplete="nickname" required minlength="2" maxlength="20" />
+      </label>
+      <label>
+        密码
+        <input class="input" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72" />
+      </label>
+      <label>
+        再输入一次密码
+        <input class="input" name="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="72" />
+      </label>
+      <MathCaptcha />
+      <button class="btn btn-primary" type="submit">注册</button>
+    </form>
+    <p class="switch">已经有账号？<a href={`/login?next=${encodeURIComponent(next)}`}>去登录</a></p>
+  </main>
+</Base>
+
+<style>
+  .auth { max-width: 460px; padding-block: 36px 64px; }
+  .auth .eyebrow { margin-bottom: 8px; font-size: 1.55rem; font-weight: 700; letter-spacing: 0.12em; }
+  h1 { text-shadow: 4px 4px 0 #2e1065; }
+  form { display: grid; gap: 14px; margin-top: 8px; }
+  label { display: grid; gap: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 700; }
+  .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .hint { color: var(--text-faint); font-size: 0.78rem; font-weight: 600; }
+  .error { color: #fb7185; font-weight: 700; }
+  .switch { color: var(--text-muted); }
+</style>

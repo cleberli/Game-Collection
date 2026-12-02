@@ -1,0 +1,81 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getSecurityQuestion } from '../../lib/auth';
+
+const user = Astro.locals.user;
+if (!user) return Astro.redirect('/login?next=/account/security');
+
+const question = getSecurityQuestion(user.id);
+const error = Astro.url.searchParams.get('error');
+const saved = Astro.url.searchParams.get('saved') === '1';
+const messages: Record<string, string> = {
+  password: '登录密码不对。',
+  question: '密保问题用 2 到 40 个字。',
+  answer: '密保答案用 2 到 40 个字。',
+  confirm: '两次输入的答案不一致。',
+};
+---
+
+<Base title="密保设置" description="自己设定密保问题和答案，用于找回密码。">
+  <main id="content" class="container editor">
+    <p class="back"><a href="/account">返回个人页</a></p>
+    <h1>密保设置</h1>
+    <p class="muted">
+      {
+        question
+          ? '你已经设置过密保。重新保存会覆盖原来的问题和答案。'
+          : '自己写一个问题和答案。忘记登录密码时，可以用它重置。'
+      }
+    </p>
+    {question && <p class="current">当前问题：{question}</p>}
+    {saved && <p class="ok" role="status">密保已保存。</p>}
+    {error && messages[error] && <p class="bad" role="alert">{messages[error]}</p>}
+    <form method="post" action="/api/security">
+      <label>
+        登录密码
+        <input class="input" name="password" type="password" required autocomplete="current-password" />
+      </label>
+      <label>
+        密保问题
+        <input
+          class="input"
+          name="question"
+          value={question ?? ''}
+          required
+          minlength="2"
+          maxlength="40"
+          placeholder="例如：我小学班主任姓什么"
+          autocomplete="off"
+        />
+      </label>
+      <label>
+        密保答案
+        <input class="input" name="answer" type="text" required minlength="2" maxlength="40" autocomplete="off" />
+      </label>
+      <label>
+        确认答案
+        <input class="input" name="confirm" type="text" required minlength="2" maxlength="40" autocomplete="off" />
+      </label>
+      <div class="actions">
+        <button class="btn btn-primary" type="submit">{question ? '更新密保' : '保存密保'}</button>
+        <a class="btn" href="/account">取消</a>
+      </div>
+    </form>
+    <p class="hint">答案不区分大小写。请选只有你记得的问题，不要用容易被猜到的公开信息。</p>
+  </main>
+</Base>
+
+<style>
+  .editor { max-width: 560px; padding-block: 28px 64px; }
+  .back { margin-bottom: 18px; }
+  .back a { color: var(--text-muted); font-weight: 700; text-decoration: none; }
+  .back a:hover { color: var(--text); }
+  h1 { text-shadow: 4px 4px 0 #2e1065; }
+  form { display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 700; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .current { color: var(--text); font-weight: 700; }
+  .ok { color: #86efac; font-weight: 700; }
+  .bad { color: #fda4af; font-weight: 700; }
+  .hint { margin-top: 18px; color: var(--text-muted); }
+</style>

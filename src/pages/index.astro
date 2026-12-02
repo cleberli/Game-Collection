@@ -1,0 +1,564 @@
+---
+import GameCard from '../components/GameCard.astro';
+import Base from '../layouts/Base.astro';
+import { coverOf } from '../data/covers';
+import { allPlatforms, gameSearchText, games, isRoundup, needsProxy, proxyNote } from '../data/games';
+import { listHotGameSlugs } from '../lib/forum';
+
+const genres = [...new Set(games.map((game) => game.genre))];
+const platforms = allPlatforms();
+const bySlug = new Map(games.map((game) => [game.slug, game]));
+const hotFromCommunity = listHotGameSlugs(5)
+  .map((slug) => bySlug.get(slug))
+  .filter((game): game is (typeof games)[number] => Boolean(game));
+const hotFill = games.filter((game) => !isRoundup(game.playUrl) && !hotFromCommunity.some((hot) => hot.slug === game.slug));
+const hotGames = [...hotFromCommunity, ...hotFill].slice(0, 5);
+const pageSize = 20;
+const initialQuery = Astro.url.searchParams.get('q') ?? '';
+const queryText = initialQuery.trim().toLowerCase();
+const matched = games.filter((game) => queryText.length === 0 || gameSearchText(game).includes(queryText));
+const playable = matched.filter((game) => !isRoundup(game.playUrl));
+const sources = matched.filter((game) => isRoundup(game.playUrl));
+
+function clampPage(total: number, raw: string | null) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const requested = Number(raw);
+  const page = Math.min(pages, Math.max(1, Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 1));
+  return { page, pages, start: (page - 1) * pageSize };
+}
+
+const initialLane = Astro.url.searchParams.get('lane') === 'source' ? 'source' : 'play';
+const active = initialLane === 'source' ? sources : playable;
+const pageState = clampPage(active.length, Astro.url.searchParams.get('page'));
+const visibleIds = new Set(active.slice(pageState.start, pageState.start + pageSize).map((game) => game.id));
+const laneNote = initialLane === 'play'
+  ? '这些地址打开就是游戏。'
+  : '链接在 GitHub 或比赛名单上，没有可以直接打开的游戏地址，需要自己部署。';
+
+function pageHref(n: number, lane = initialLane) {
+  const params = new URLSearchParams();
+  if (initialQuery) params.set('q', initialQuery);
+  if (lane === 'source') params.set('lane', 'source');
+  if (n > 1) params.set('page', String(n));
+  const search = params.toString();
+  return search ? `/?${search}` : '/';
+}
+
+function rangeLabel(total: number, start: number) {
+  if (total === 0) return '0 款';
+  return `第 ${start + 1}–${Math.min(start + pageSize, total)} 款，共 ${total} 款`;
+}
+---
+
+<Base title="AI 网页游戏大全" description={`收录 ${games.length} 款 AI 网页游戏。游玩按钮在新标签页打开。`}>
+  <main id="content">
+    <section class="hero">
+      <div class="container intro">
+        <h1 class="brand">
+          <span class="word">Game <span class="slash">Collection</span></span>
+          <span class="tagline">AI 网页游戏大全</span>
+        </h1>
+        <p class="lede">{games.length} 款浏览器游戏：可直接打开 {playable.length} 款，需部署 {sources.length} 款。紫色按钮会在新标签页打开。更多清单见 <a href="/directories">聚合站</a>。</p>
+      </div>
+      <div class="container slider" data-slider>
+        <div class="viewport">
+          <div class="track" data-track>
+            {
+              hotGames.map((game, index) => {
+                const cover = coverOf(game.slug);
+                return (
+                  <article class="slide feature" data-slide hidden={index !== 0}>
+                    <a class="art" href={`/games/${game.slug}/`}>
+                      {cover ? <img src={cover} alt="" /> : <span>{String(game.id).padStart(2, '0')}</span>}
+                    </a>
+                    <div class="info">
+                      <p class="hot">社区热议 {index + 1} / {hotGames.length}</p>
+                      <h2><a href={`/games/${game.slug}/`}>{game.title}</a></h2>
+                      <p class="by">{game.platform} · {game.genre}</p>
+                      <p class="lede">{game.summary}</p>
+                      <div class="actions">
+                        <a class="btn btn-primary" href={game.playUrl} target="_blank" rel="noopener noreferrer">
+                          {isRoundup(game.playUrl) ? '查看来源' : '前往游戏'}
+                        </a>
+                        {needsProxy(game.playUrl) && <span class="proxy-note">{proxyNote}</span>}
+                        <a class="btn" href={`/games/${game.slug}/`}>游戏详情</a>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })
+            }
+          </div>
+        </div>
+        <button class="shift" type="button" data-prev aria-label="上一款社区热议游戏">‹</button>
+        <button class="shift next" type="button" data-next aria-label="下一款社区热议游戏">›</button>
+        <div class="dots" role="tablist" aria-label="选择社区热议游戏">
+          {
+            hotGames.map((game, index) => (
+              <button type="button" role="tab" data-dot={index} aria-label={game.title} aria-selected={index === 0 ? 'true' : 'false'} />
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="container catalog" id="catalog">
+      <div class="section-head">
+        <h2>全部游戏</h2>
+        <p id="count" class="muted">共 {matched.length} 款</p>
+      </div>
+      <form class="filters">
+        <label>
+          搜索
+          <input id="query" class="input" type="search" placeholder="名称、玩法、技术栈" autocomplete="off" value={initialQuery} />
+        </label>
+        <label>
+          平台
+          <select id="platform" class="select">
+            <option value="all">全部平台</option>
+            {platforms.map((platform) => <option value={platform}>{platform}</option>)}
+          </select>
+        </label>
+        <label>
+          类型
+          <select id="genre" class="select">
+            <option value="all">全部类型</option>
+            {genres.map((genre) => <option value={genre}>{genre}</option>)}
+          </select>
+        </label>
+      </form>
+
+      <div class="lane-bar">
+        <div class="lane-switch" role="tablist" aria-label="游戏分类">
+          <button class:list={['btn', { 'btn-primary': initialLane === 'play' }]} type="button" role="tab" data-lane-tab="play" aria-selected={initialLane === 'play'}>直接游玩</button>
+          <button class:list={['btn', { 'btn-primary': initialLane === 'source' }]} type="button" role="tab" data-lane-tab="source" aria-selected={initialLane === 'source'}>需要部署</button>
+        </div>
+        <p id="range" class="muted">{rangeLabel(active.length, pageState.start)}</p>
+      </div>
+      <p class="lane-note" id="lane-note">{laneNote}</p>
+      <p id="empty" class="empty" hidden={active.length > 0}>这个分类里没有符合条件的游戏。</p>
+      <div class="grid">
+        {games.map((game) => <GameCard game={game} hidden={!visibleIds.has(game.id)} />)}
+      </div>
+      <nav class="pager" id="pager" aria-label="选择页数" hidden={pageState.pages < 2}>
+        <a class="btn" href={pageHref(pageState.page - 1)} data-page={pageState.page - 1} aria-disabled={pageState.page <= 1 ? 'true' : undefined}>上一页</a>
+        {
+          Array.from({ length: pageState.pages }, (_, index) => {
+            const n = index + 1;
+            return (
+              <a class:list={['btn', { 'btn-primary': n === pageState.page }]} href={pageHref(n)} data-page={n} aria-current={n === pageState.page ? 'page' : undefined}>{n}</a>
+            );
+          })
+        }
+        <a class="btn" href={pageHref(pageState.page + 1)} data-page={pageState.page + 1} aria-disabled={pageState.page >= pageState.pages ? 'true' : undefined}>下一页</a>
+      </nav>
+    </section>
+  </main>
+</Base>
+
+<script>
+  const PAGE_SIZE = 20;
+  const notes: Record<string, string> = {
+    play: '这些地址打开就是游戏。',
+    source: '链接在 GitHub 或比赛名单上，没有可以直接打开的游戏地址，需要自己部署。',
+  };
+  const query = document.querySelector<HTMLInputElement>('#query');
+  const headerQuery = document.querySelector<HTMLInputElement>('#header-q');
+  const platform = document.querySelector<HTMLSelectElement>('#platform');
+  const genre = document.querySelector<HTMLSelectElement>('#genre');
+  const range = document.querySelector<HTMLElement>('#range');
+  const note = document.querySelector<HTMLElement>('#lane-note');
+  const empty = document.querySelector<HTMLElement>('#empty');
+  const pager = document.querySelector<HTMLElement>('#pager');
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-lane-tab]')];
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-card]')];
+  const params = new URLSearchParams(location.search);
+  let lane = params.get('lane') === 'source' ? 'source' : 'play';
+  let page = Math.max(1, Number(params.get('page')) || 1);
+  if (platform && params.get('platform')) platform.value = params.get('platform') ?? 'all';
+
+  function hrefFor(nextPage = page, nextLane = lane) {
+    const next = new URLSearchParams();
+    const text = query?.value.trim() ?? '';
+    const selectedPlatform = platform?.value ?? 'all';
+    if (text) next.set('q', text);
+    if (selectedPlatform !== 'all') next.set('platform', selectedPlatform);
+    if (nextLane === 'source') next.set('lane', 'source');
+    if (nextPage > 1) next.set('page', String(nextPage));
+    const search = next.toString();
+    return search ? `/?${search}` : '/';
+  }
+
+  function renderPager(pages: number) {
+    if (!pager) return;
+    pager.hidden = pages <= 1;
+    pager.replaceChildren();
+    if (pages <= 1) return;
+
+    const add = (label: string, target: number, current = false, disabled = false) => {
+      const link = document.createElement('a');
+      link.className = current ? 'btn btn-primary' : 'btn';
+      link.href = hrefFor(Math.min(pages, Math.max(1, target)));
+      link.dataset.page = String(target);
+      link.textContent = label;
+      if (current) link.setAttribute('aria-current', 'page');
+      if (disabled) {
+        link.setAttribute('aria-disabled', 'true');
+        link.tabIndex = -1;
+      }
+      pager.append(link);
+    };
+
+    add('上一页', page - 1, false, page <= 1);
+    for (let n = 1; n <= pages; n += 1) add(String(n), n, n === page);
+    add('下一页', page + 1, false, page >= pages);
+  }
+
+  function applyFilter(mode: 'none' | 'replace' = 'none') {
+    const text = query?.value.trim().toLowerCase() ?? '';
+    const selectedPlatform = platform?.value ?? 'all';
+    const selected = genre?.value ?? 'all';
+    const matches = cards.filter((card) => {
+      const matchesLane = card.dataset.lane === lane;
+      const matchesText = text.length === 0 || (card.dataset.search ?? '').includes(text);
+      const matchesPlatform = selectedPlatform === 'all' || card.dataset.platform === selectedPlatform;
+      const matchesGenre = selected === 'all' || card.dataset.genre === selected;
+      return matchesLane && matchesText && matchesPlatform && matchesGenre;
+    });
+    const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+    if (page > pages) page = pages;
+    if (page < 1) page = 1;
+    const start = (page - 1) * PAGE_SIZE;
+
+    for (const card of cards) card.hidden = true;
+    matches.forEach((card, index) => {
+      card.hidden = index < start || index >= start + PAGE_SIZE;
+    });
+
+    for (const tab of tabs) {
+      const on = tab.dataset.laneTab === lane;
+      tab.classList.toggle('btn-primary', on);
+      tab.setAttribute('aria-selected', String(on));
+    }
+    if (note) note.textContent = notes[lane] ?? '';
+    if (empty) empty.hidden = matches.length > 0;
+    if (range) {
+      range.textContent = matches.length === 0
+        ? '0 款'
+        : `第 ${start + 1}–${Math.min(start + PAGE_SIZE, matches.length)} 款，共 ${matches.length} 款`;
+    }
+    if (headerQuery && headerQuery.value !== (query?.value ?? '')) headerQuery.value = query?.value ?? '';
+    renderPager(pages);
+
+    if (mode !== 'none') {
+      const url = hrefFor();
+      if (url !== `${location.pathname}${location.search}`) history.replaceState({}, '', url);
+    }
+  }
+
+  query?.addEventListener('input', () => {
+    page = 1;
+    applyFilter('replace');
+  });
+  platform?.addEventListener('change', () => {
+    page = 1;
+    applyFilter('replace');
+  });
+  genre?.addEventListener('change', () => {
+    page = 1;
+    applyFilter('replace');
+  });
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      const next = tab.dataset.laneTab === 'source' ? 'source' : 'play';
+      if (next === lane) return;
+      lane = next;
+      page = 1;
+      applyFilter('replace');
+    });
+  }
+  pager?.addEventListener('click', (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-page]');
+    if (!link || link.getAttribute('aria-disabled') === 'true') {
+      if (link) event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    page = Number(link.dataset.page);
+    applyFilter('replace');
+    document.querySelector('#catalog')?.scrollIntoView({ block: 'start' });
+  });
+  window.addEventListener('popstate', () => {
+    const next = new URLSearchParams(location.search);
+    lane = next.get('lane') === 'source' ? 'source' : 'play';
+    page = Math.max(1, Number(next.get('page')) || 1);
+    if (query) query.value = next.get('q') ?? '';
+    applyFilter();
+  });
+  applyFilter();
+</script>
+
+<script>
+  const slider = document.querySelector<HTMLElement>('[data-slider]');
+  const track = slider?.querySelector<HTMLElement>('[data-track]');
+  const slides = [...(slider?.querySelectorAll<HTMLElement>('[data-slide]') ?? [])];
+  const dots = [...(slider?.querySelectorAll<HTMLButtonElement>('[data-dot]') ?? [])];
+  let index = 0;
+  let timer = 0;
+
+  function show(next: number) {
+    if (!track || slides.length === 0) return;
+    index = (next + slides.length) % slides.length;
+    track.style.transform = `translateX(-${index * 100}%)`;
+    slides.forEach((slide, i) => {
+      slide.hidden = false;
+      slide.setAttribute('aria-hidden', String(i !== index));
+    });
+    dots.forEach((dot, i) => dot.setAttribute('aria-selected', String(i === index)));
+  }
+
+  function start() {
+    window.clearInterval(timer);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    timer = window.setInterval(() => show(index + 1), 5000);
+  }
+
+  slider?.querySelector('[data-prev]')?.addEventListener('click', () => {
+    show(index - 1);
+    start();
+  });
+  slider?.querySelector('[data-next]')?.addEventListener('click', () => {
+    show(index + 1);
+    start();
+  });
+  dots.forEach((dot) =>
+    dot.addEventListener('click', () => {
+      show(Number(dot.dataset.dot));
+      start();
+    }),
+  );
+  slider?.addEventListener('mouseenter', () => window.clearInterval(timer));
+  slider?.addEventListener('mouseleave', start);
+  slider?.addEventListener('focusin', () => window.clearInterval(timer));
+  slider?.addEventListener('focusout', start);
+  show(0);
+  start();
+</script>
+
+<style>
+  .hero {
+    padding-block: clamp(24px, 5vw, 56px) clamp(32px, 6vw, 64px);
+    border-bottom: 1px solid var(--border);
+    background:
+      radial-gradient(60% 80% at 20% 0%, rgb(124 58 237 / 0.16), transparent 70%),
+      var(--bg);
+  }
+
+  .intro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 16px 32px;
+    margin-bottom: clamp(20px, 4vw, 32px);
+  }
+
+  .brand {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 18px;
+    margin: 0;
+  }
+
+  .word {
+    font-family: var(--font-display);
+    font-size: clamp(1.05rem, 3.2vw, 1.85rem);
+    line-height: 1.1;
+    letter-spacing: 0.02em;
+    text-shadow: 4px 4px 0 #2e1065;
+  }
+
+  .slash { color: var(--accent); }
+
+  .tagline {
+    font-size: clamp(1rem, 2.4vw, 1.25rem);
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .lede { max-width: 42rem; color: var(--text-muted); }
+
+  .slider { position: relative; }
+
+  .viewport { overflow: hidden; }
+
+  .track {
+    display: flex;
+    transition: transform 0.55s var(--ease);
+  }
+
+  .slide {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+
+  .feature {
+    display: grid;
+    gap: 24px;
+    align-items: center;
+    padding-inline: 52px;
+  }
+
+  @media (min-width: 900px) {
+    .feature { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  }
+
+  .shift {
+    position: absolute;
+    top: 38%;
+    z-index: 2;
+    width: 42px;
+    height: 42px;
+    border: 2px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+    color: var(--text);
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .shift.next { right: 0; }
+  .shift:hover {
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .dots {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .dots button {
+    width: 28px;
+    height: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--border-strong);
+    cursor: pointer;
+  }
+  .dots button[aria-selected='true'] { background: var(--accent); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .track { transition: none; }
+  }
+
+  .art {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 9;
+    border: 2px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background:
+      radial-gradient(circle at 30% 20%, rgb(167 139 250 / 0.55), transparent 55%),
+      linear-gradient(160deg, #2a2158, #100d22);
+    box-shadow: 8px 8px 0 0 #2e1065;
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: clamp(1.4rem, 4vw, 2.2rem);
+    text-decoration: none;
+    text-shadow: 4px 4px 0 #2e1065;
+    transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease);
+  }
+
+  .art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .art:hover {
+    color: #fff;
+    transform: translate(-3px, -3px);
+    box-shadow: 11px 11px 0 0 #3b0f85;
+  }
+
+  .info h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); }
+  .hot {
+    margin: 0 0 8px;
+    color: var(--accent);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .info h2 a { color: var(--text); text-decoration: none; }
+  .info h2 a:hover { color: var(--accent-strong); }
+  .by { color: var(--text-muted); }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  .catalog { padding-block: clamp(36px, 6vw, 64px); }
+
+  .section-head {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .section-head h2, .section-head p { margin: 0; }
+
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(120px, 0.7fr) minmax(160px, 0.9fr);
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  label {
+    display: grid;
+    gap: 6px;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px;
+  }
+
+  .lane-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 2px 0 10px;
+  }
+  .lane-switch { display: flex; flex-wrap: wrap; gap: 10px; }
+  .lane-switch .btn { min-width: 132px; justify-content: center; }
+  .lane-note { margin: 0 0 16px; color: var(--text-muted); }
+
+  .empty { color: var(--text-muted); font-weight: 700; }
+
+  .pager {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 22px;
+  }
+  .pager a[aria-disabled='true'] {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  .catalog { padding-bottom: 48px; }
+
+  @media (max-width: 700px) {
+    .filters { grid-template-columns: 1fr; }
+  }
+</style>

@@ -1,0 +1,381 @@
+---
+import FollowButton from '../components/FollowButton.astro';
+import { formatIdentity } from '../lib/auth';
+import { followCounts } from '../lib/follow';
+import Base from '../layouts/Base.astro';
+import { stripRichBody } from '../lib/richbody';
+import { formatTime, listBars, listFeed, listFollowingFeed, listHot } from '../lib/forum';
+
+const bars = listBars();
+const activeBars = bars.filter((bar) => bar.posts > 0 || bar.slug === 'general');
+const quietBars = bars.filter((bar) => bar.posts === 0 && bar.slug !== 'general');
+const showAllBars = Astro.url.searchParams.get('bars') === 'all';
+const railBars = showAllBars ? bars : activeBars;
+const user = Astro.locals.user;
+const followingFeed = Astro.url.searchParams.get('feed') === 'following';
+if (followingFeed && !user) return Astro.redirect('/login?next=/community?feed=following');
+const feed = followingFeed && user ? listFollowingFeed(user.id) : listFeed(40, user?.id ?? null);
+const hot = listHot();
+const counts = user ? followCounts(user.id) : null;
+const here = followingFeed ? '/community?feed=following' : '/community';
+const barsAllHref = followingFeed ? '/community?feed=following&bars=all' : '/community?bars=all';
+const barsActiveHref = followingFeed ? '/community?feed=following' : '/community';
+
+function excerpt(text: string, limit = 400): string {
+  const normalized = stripRichBody(text).replace(/\s+/g, ' ').trim() || text.replace(/\r\n/g, '\n').trim();
+  const chars = [...normalized];
+  if (chars.length <= limit) return normalized;
+  return `${chars.slice(0, limit).join('').trimEnd()}…`;
+}
+
+function isLong(text: string, limit = 400): boolean {
+  return [...stripRichBody(text)].length > limit;
+}
+---
+
+<Base title="社区" description="贴吧首页，左边选吧，中间看各吧的帖子。">
+  <main id="content" class="tieba">
+    <input id="bar-toggle" class="bar-toggle" type="checkbox" />
+    <div class="layout">
+      <aside class="rail">
+        <p class="rail-title">贴吧</p>
+        <ul>
+          {
+            railBars.map((bar) => (
+              <li>
+                <a href={`/community/${bar.slug}`}>
+                  <span class="mark">{bar.title.slice(0, 1)}</span>
+                  <span class="name">{bar.title}吧</span>
+                  <span class="count">{bar.posts}</span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+        {
+          quietBars.length > 0 && (
+            showAllBars ? (
+              <p class="quiet-switch">
+                <a href={barsActiveHref}>只看有帖的吧</a>
+              </p>
+            ) : (
+              <p class="quiet-switch">
+                <a href={barsAllHref}>还有 {quietBars.length} 个吧</a>
+              </p>
+            )
+          )
+        }
+      </aside>
+
+      <section class="feed">
+        <div class="feed-head">
+          <label class="bar-button" for="bar-toggle">全部吧</label>
+          <div>
+            <h1>首页</h1>
+            <p class="muted">{followingFeed ? '只看你关注的人发的帖，新帖会排在最前。' : '各吧的最新帖子。点左边的吧进去发帖和回复。'}</p>
+            <div class="tabs">
+              <a class:list={['tab', { on: !followingFeed }]} href="/community">最新</a>
+              <a class:list={['tab', { on: followingFeed }]} href="/community?feed=following">关注</a>
+            </div>
+          </div>
+        </div>
+        {
+          feed.length === 0 ? (
+            <article class="card empty">
+              {followingFeed ? (
+                <>
+                  <p>还没有关注动态。去帖子里关注楼主，他们发新帖会第一时间出现在这里。</p>
+                  <a class="btn btn-primary" href="/community">去最新看看</a>
+                </>
+              ) : (
+                <>
+                  <p>还没有帖子。先从左边进入一个吧，登录后就能发帖。</p>
+                  <a class="btn btn-primary" href="/community/general">去综合讨论吧</a>
+                </>
+              )}
+            </article>
+          ) : (
+            feed.map((post) => (
+              <article class:list={['card', { pinned: post.pinned }]}>
+                <header>
+                  <a class="bar-name" href={`/community/${post.bar}`}>{post.barTitle}吧</a>
+                  <span class="author">
+                    {post.pinned ? <em class="pin">置顶</em> : null}
+                    {post.admin ? <em class="role">管理员</em> : null}
+                    {post.followed ? <em class="mark-follow">关注</em> : null}
+                    <a href={`/u/${post.userId}`}>{formatIdentity(post.username, post.nameNo)}</a>
+                    <span class="muted">· {formatTime(post.createdAt)}</span>
+                    <FollowButton userId={post.userId} following={post.followed} next={here} />
+                  </span>
+                </header>
+                <h2><a href={`/community/${post.bar}/${post.id}`}>{post.title}</a></h2>
+                <p class="excerpt">{excerpt(post.body, 400)}</p>
+                {post.image && !post.pinned ? <a href={`/community/${post.bar}/${post.id}`}><img class="preview" src={post.image} alt="" /></a> : null}
+                <p class="stats">
+                  {isLong(post.body) ? <a href={`/community/${post.bar}/${post.id}`}>查看全文</a> : null}
+                  <a href={`/community/${post.bar}/${post.id}`}>回复 {post.comments}</a>
+                  <span>点赞 {post.likes}</span>
+                </p>
+              </article>
+            ))
+          )
+        }
+      </section>
+
+      <aside class="side">
+        <section class="card">
+          {
+            user ? (
+              <>
+                <h2>我的</h2>
+                <p class="muted">已登录为 {formatIdentity(user.displayName, user.nameNo)}</p>
+                <p class="counts">
+                  <a href="/account/following">关注 {counts?.following ?? 0}</a>
+                  <a href="/account/followers">粉丝 {counts?.followers ?? 0}</a>
+                </p>
+                <form class="post-pick" data-post-pick>
+                  <label>
+                    发到哪个吧
+                    <select class="select" name="bar" required>
+                      {activeBars.map((bar) => (
+                        <option value={bar.slug}>{bar.title}吧</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button class="btn btn-primary" type="submit">去发帖</button>
+                </form>
+              </>
+            ) : (
+              <>
+                <h2>登录吧</h2>
+                <p class="muted">登录后可以发帖、回复和点赞。</p>
+                <div class="actions">
+                  <a class="btn btn-primary" href="/login?next=/community">登录</a>
+                  <a class="btn" href="/register?next=/community">注册</a>
+                </div>
+              </>
+            )
+          }
+        </section>
+        <section class="card">
+          <h2>最有料帖</h2>
+          {
+            hot.length === 0 ? (
+              <p class="muted">有人发帖后，回复和点赞多的会出现在这里。</p>
+            ) : (
+              <ol>
+                {hot.map((post, index) => (
+                  <li>
+                    <span>{index + 1}</span>
+                    <a href={`/community/${post.bar}/${post.id}`}>
+                      <strong>{post.title}</strong>
+                      <small>{post.barTitle}吧 · {post.comments} 回复 · {post.likes} 赞</small>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            )
+          }
+        </section>
+      </aside>
+    </div>
+  </main>
+</Base>
+
+<script>
+  document.querySelector('[data-post-pick]')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!(form instanceof HTMLFormElement)) return;
+    const bar = new FormData(form).get('bar');
+    if (typeof bar !== 'string' || !bar) return;
+    location.href = `/community/${encodeURIComponent(bar)}?compose=1`;
+  });
+</script>
+
+<style>
+  .tieba { width: min(1180px, calc(100% - 24px)); margin: 20px auto 48px; }
+  .bar-toggle { position: absolute; opacity: 0; pointer-events: none; }
+  .layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr) 260px;
+    gap: 16px;
+    align-items: start;
+  }
+  .rail, .side { position: sticky; top: 84px; }
+  .rail {
+    max-height: calc(100vh - 104px);
+    overflow: auto;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  .rail-title, .feed-head h1, .card h2 { margin: 0 0 10px; }
+  .rail ul { margin: 0; padding: 0; list-style: none; }
+  .rail a {
+    display: grid;
+    grid-template-columns: 28px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 7px 4px;
+    color: var(--text);
+    text-decoration: none;
+    border-radius: 8px;
+  }
+  .rail a:hover { background: var(--surface); }
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 0.8rem;
+    font-weight: 800;
+  }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .count { color: var(--text-faint); font-size: 0.75rem; }
+  .quiet-switch {
+    margin: 10px 0 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+  .quiet-switch a {
+    display: inline;
+    padding: 0;
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+  .quiet-switch a:hover { color: var(--accent-strong); }
+  .feed-head { display: flex; gap: 12px; align-items: start; margin-bottom: 12px; }
+  .feed-head h1 { font-size: 1.6rem; text-shadow: 3px 3px 0 #2e1065; }
+  .tabs { display: flex; gap: 8px; margin: 10px 0 0; }
+  .tab {
+    padding: 6px 14px;
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .tab.on { background: var(--surface); color: var(--text); }
+  .author { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+  .author a { color: var(--text-muted); font-weight: 700; text-decoration: none; }
+  .author a:hover { color: var(--accent-strong); }
+  .mark-follow {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-style: normal;
+    font-weight: 800;
+    font-size: 0.75rem;
+  }
+  .counts { display: flex; gap: 14px; margin: 0 0 12px; }
+  .counts a { color: var(--text-muted); font-weight: 700; text-decoration: none; }
+  .counts a:hover { color: var(--accent-strong); }
+  .post-pick { display: grid; gap: 10px; }
+  .post-pick label { display: grid; gap: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 700; }
+  .post-pick .select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+  }
+  .bar-button {
+    display: none;
+    padding: 8px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .card {
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  .card header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-bottom: 4px;
+  }
+  .author {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin: 8px 0 0;
+    font-size: 0.86rem;
+  }
+  .bar-name { color: var(--accent-strong); font-weight: 800; text-decoration: none; }
+  .card h2 {
+    margin: 0 0 6px;
+    font-size: 1.05rem;
+    line-height: 1.35;
+  }
+  .card h2 a { color: var(--text); text-decoration: none; }
+  .card h2 a:hover { color: var(--accent-strong); }
+  .card.pinned { border-color: var(--accent); }
+  .pin, .role {
+    margin-right: 2px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-style: normal;
+    font-weight: 800;
+    font-size: 0.72rem;
+  }
+  .pin { color: #1b1538; background: #f7c948; }
+  .role { color: var(--accent-ink); background: var(--accent); }
+  .excerpt {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.95rem;
+    line-height: 1.65;
+    white-space: pre-wrap;
+  }
+  .card.pinned .excerpt { color: var(--text); }
+  .preview {
+    display: block;
+    width: 100%;
+    max-height: 160px;
+    margin: 8px 0 0;
+    object-fit: cover;
+    border-radius: 10px;
+  }
+  .stats a { color: var(--text-muted); text-decoration: none; }
+  .stats a:hover { color: var(--accent-strong); }
+  .empty { display: grid; gap: 12px; }
+  .actions { display: flex; gap: 8px; }
+  .side ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .side li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; }
+  .side li span { color: var(--accent); font-weight: 800; }
+  .side a { color: var(--text); text-decoration: none; }
+  .side small { display: block; color: var(--text-faint); }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+    .rail, .side { position: static; max-height: none; }
+    .rail { display: none; }
+    .bar-button { display: inline-flex; }
+    .bar-toggle:checked + .layout .rail { display: block; }
+  }
+</style>

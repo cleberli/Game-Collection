@@ -1,0 +1,21 @@
+---
+import FollowRoster from '../../components/FollowRoster.astro';
+import { followedIds, listFollowers } from '../../lib/follow';
+
+const user = Astro.locals.user;
+if (!user) return Astro.redirect('/login?next=/account/followers');
+
+const people = listFollowers(user.id);
+---
+
+<FollowRoster
+  title={`粉丝 ${people.length}`}
+  kind="followers"
+  followingHref="/account/following"
+  followersHref="/account/followers"
+  backHref="/account"
+  next="/account/followers"
+  people={people}
+  followingIds={followedIds(user.id)}
+  empty="还没有粉丝。发帖后别人可以关注你。"
+/>

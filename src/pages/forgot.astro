@@ -1,0 +1,87 @@
+---
+import Base from '../layouts/Base.astro';
+import { getSecurityByUsername } from '../lib/auth';
+
+const user = Astro.locals.user;
+if (user) return Astro.redirect('/account');
+
+const step = Astro.url.searchParams.get('step');
+const username = (Astro.url.searchParams.get('username') ?? '').trim();
+const error = Astro.url.searchParams.get('error');
+const security = step === 'reset' && username ? getSecurityByUsername(username) : null;
+if (step === 'reset' && !security) return Astro.redirect('/forgot?error=nosec');
+
+const messages: Record<string, string> = {
+  user: '请填写用户名。',
+  nosec: '这个账号还没有设置密保，无法在线找回。',
+  answer: '密保答案不对。',
+  weak: '新密码需要 8 到 72 位。',
+  confirm: '两次输入的新密码不一致。',
+};
+---
+
+<Base title="找回密码" description="用自己设置的密保问题和答案重置密码。">
+  <main id="content" class="container auth">
+    <p class="eyebrow">账号</p>
+    <h1>找回密码</h1>
+    {
+      security ? (
+        <>
+          <p class="muted">账号 {username} 的密保问题如下，答对后可设置新密码。</p>
+          {error && messages[error] && <p class="error" role="alert">{messages[error]}</p>}
+          <form method="post" action="/api/forgot">
+            <input type="hidden" name="step" value="reset" />
+            <input type="hidden" name="username" value={username} />
+            <p class="question">{security.question}</p>
+            <label>
+              密保答案
+              <input class="input" name="answer" type="text" required minlength="2" maxlength="40" autocomplete="off" />
+            </label>
+            <label>
+              新密码
+              <input class="input" name="next" type="password" required minlength="8" maxlength="72" autocomplete="new-password" />
+            </label>
+            <label>
+              确认新密码
+              <input class="input" name="confirm" type="password" required minlength="8" maxlength="72" autocomplete="new-password" />
+            </label>
+            <button class="btn btn-primary" type="submit">重置密码</button>
+          </form>
+          <p class="switch"><a href="/forgot">换个账号</a></p>
+        </>
+      ) : (
+        <>
+          <p class="muted">先输入登录用户名。设置过密保的账号才能在这里重置密码。</p>
+          {error && messages[error] && <p class="error" role="alert">{messages[error]}</p>}
+          <form method="post" action="/api/forgot">
+            <input type="hidden" name="step" value="lookup" />
+            <label>
+              用户名
+              <input class="input" name="username" value={username} required autocomplete="username" />
+            </label>
+            <button class="btn btn-primary" type="submit">下一步</button>
+          </form>
+          <p class="switch">想起密码了？<a href="/login">去登录</a></p>
+        </>
+      )
+    }
+  </main>
+</Base>
+
+<style>
+  .auth { max-width: 460px; padding-block: 36px 64px; }
+  h1 { text-shadow: 4px 4px 0 #2e1065; }
+  form { display: grid; gap: 14px; margin-top: 8px; }
+  label { display: grid; gap: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 700; }
+  .question {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-weight: 700;
+  }
+  .error { color: #fb7185; font-weight: 700; }
+  .switch { color: var(--text-muted); }
+  .switch a { color: var(--accent-strong); font-weight: 700; text-decoration: none; }
+</style>

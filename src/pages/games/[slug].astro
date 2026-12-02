@@ -1,0 +1,193 @@
+---
+import Base from '../../layouts/Base.astro';
+import { coverOf } from '../../data/covers';
+import { getGame, hostOf, isRoundup, needsProxy, proxyNote } from '../../data/games';
+import { formatTime, getBar, getPinnedPost, listBarThreads } from '../../lib/forum';
+
+const slug = Astro.params.slug ?? '';
+const game = getGame(slug);
+
+if (!game) {
+  return Astro.redirect('/');
+}
+
+const host = hostOf(game.playUrl);
+const roundup = isRoundup(game.playUrl);
+const proxy = needsProxy(game.playUrl);
+const cover = coverOf(game.slug);
+const bar = getBar(game.slug);
+const threads = bar ? listBarThreads(game.slug, 5).filter((thread) => !thread.pinned) : [];
+const deployGuide = roundup ? getPinnedPost('general', '如何在 PC 上部署「需要部署」的游戏') : undefined;
+const facts = [
+  ['平台', game.platform],
+  ['类型', game.genre],
+  ['画面 / 技术栈', game.stack],
+  ['核心玩法', game.summary],
+  ['AI 工具', game.tools],
+  ['联机模式', game.mode],
+  ['亮点', game.highlight],
+];
+---
+
+<Base title={game.title} description={game.summary}>
+  <main id="content" class="container detail">
+    <p class="back"><a href="/">返回目录</a></p>
+    <p class="eyebrow">NO.{String(game.id).padStart(2, '0')}</p>
+    {cover && <img class="cover" src={cover} alt="" />}
+    <h1>{game.title}</h1>
+    <ul class="tags">
+      <li class="badge badge-accent">{game.platform}</li>
+      <li class="badge">{game.genre}</li>
+      <li class="badge">{game.stack}</li>
+      <li class="badge">{game.mode}</li>
+    </ul>
+    <dl>
+      {
+        facts.map(([label, value]) => (
+          <div>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    {roundup && (
+      <p class="note">
+        这条在「需要部署」里。链接指向 GitHub 或比赛名单，没有可以直接打开的游戏地址。
+        {deployGuide ? (
+          <>
+            {' '}PC 部署步骤见社区置顶：
+            <a href={`/community/general/${deployGuide.id}`}>{deployGuide.title}</a>。
+          </>
+        ) : null}
+      </p>
+    )}
+    <div class="play-row">
+      <a class="btn btn-primary play" href={game.playUrl} target="_blank" rel="noopener noreferrer">
+        {roundup ? '查看来源' : '前往游戏'}
+        {roundup && <span>新标签页 · {host}</span>}
+      </a>
+      {proxy && <span class="proxy-note">{proxyNote}</span>}
+      {bar && <a class="btn" href={`/community/${game.slug}`}>进 {bar.title}吧</a>}
+      <a class="btn" href={`/bugs?game=${encodeURIComponent(game.slug)}`}>反馈 BUG</a>
+    </div>
+
+    {
+      bar && (
+        <section class="talk">
+          <div class="talk-head">
+            <h2>{bar.title}吧 · 最近讨论</h2>
+            <a href={`/community/${game.slug}`}>进吧看看</a>
+          </div>
+          {
+            threads.length === 0 ? (
+              <p class="muted">这个吧还没有帖子。去发第一帖吧。</p>
+            ) : (
+              <ul>
+                {threads.map((thread) => (
+                  <li>
+                    <a href={`/community/${game.slug}/${thread.id}`}>
+                      <strong>{thread.title}</strong>
+                      <span>
+                        {thread.comments} 回复 · {thread.likes} 赞 · {formatTime(thread.createdAt)}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )
+          }
+        </section>
+      )
+    }
+  </main>
+</Base>
+
+<style>
+  .detail { padding-block: 28px 48px; }
+
+  .back { margin-bottom: 22px; }
+  .back a { color: var(--text-muted); font-weight: 700; text-decoration: none; }
+  .back a:hover { color: var(--text); }
+
+  .cover {
+    display: block;
+    width: min(720px, 100%);
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    margin: 0 0 18px;
+    border: 2px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: 8px 8px 0 0 #2e1065;
+  }
+
+  h1 {
+    max-width: 16ch;
+    margin-bottom: 14px;
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    text-shadow: 4px 4px 0 #2e1065;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 22px;
+    padding: 0;
+    list-style: none;
+  }
+
+  dl {
+    display: grid;
+    gap: 14px;
+    max-width: 46rem;
+    margin: 0 0 22px;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+
+  dl div { display: grid; gap: 4px; }
+  dt { color: var(--text-faint); font-size: 0.8rem; font-weight: 700; }
+  dd { margin: 0; }
+
+  .note { max-width: 42rem; color: var(--text-muted); }
+
+  .play-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .play { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .play span { font-size: 0.78rem; font-weight: 600; opacity: 0.75; }
+
+  .talk {
+    max-width: 46rem;
+    margin-top: 28px;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  .talk-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: baseline;
+    margin-bottom: 12px;
+  }
+  .talk-head h2 { margin: 0; font-size: 1.15rem; }
+  .talk-head a { color: var(--accent-strong); font-weight: 700; text-decoration: none; }
+  .talk ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .talk li a {
+    display: grid;
+    gap: 4px;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .talk li a:hover strong { color: var(--accent-strong); }
+  .talk span { color: var(--text-faint); font-size: 0.85rem; }
+  .muted { margin: 0; color: var(--text-muted); }
+
+  @media (min-width: 720px) {
+    dl div { grid-template-columns: 140px 1fr; gap: 16px; align-items: baseline; }
+  }
+</style>

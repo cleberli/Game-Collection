@@ -1,0 +1,506 @@
+---
+import DeletePostButton from '../../../components/DeletePostButton.astro';
+import FollowButton from '../../../components/FollowButton.astro';
+import LikeThumb from '../../../components/LikeThumb.astro';
+import RichBody from '../../../components/RichBody.astro';
+import ShotMedia from '../../../components/ShotMedia.astro';
+import { formatIdentity } from '../../../lib/auth';
+import { isFollowing } from '../../../lib/follow';
+import Base from '../../../layouts/Base.astro';
+import { stripRichBody } from '../../../lib/richbody';
+import { formatTime, getBar, getThread, likedPost, listBuiltinStickers, listFloors, listMyStickers } from '../../../lib/forum';
+
+const slug = Astro.params.bar ?? '';
+const postId = Number(Astro.params.post);
+const bar = getBar(slug);
+const thread = getThread(postId);
+if (!bar || !thread || thread.bar !== slug) return Astro.redirect(`/community/${slug || ''}`);
+const user = Astro.locals.user;
+if (thread.moderationStatus === 'rejected' && user?.id !== thread.userId) {
+  return Astro.redirect(`/community/${slug}`);
+}
+const floors = listFloors(thread.id, user?.id ?? null);
+const liked = likedPost(user?.id ?? null, thread.id);
+const here = `/community/${slug}/${thread.id}`;
+const followingAuthor = user ? isFollowing(user.id, thread.userId) : false;
+const replyError = Astro.url.searchParams.get('error');
+const mine = user ? listMyStickers(user.id) : [];
+const pack = listBuiltinStickers();
+const emojis = [
+  '😀', '😁', '😂', '🤣', '😅', '😊', '😉', '😍', '😘', '😜', '🤗', '🤩',
+  '😭', '😢', '😤', '😡', '😱', '😴', '🤔', '🙄', '😏', '😎', '🥳', '😇',
+  '👍', '👎', '👏', '🙏', '💪', '✌️', '👌', '🤝', '👋', '💯',
+  '❤️', '🧡', '💛', '💚', '💙', '💜', '🔥', '✨', '⭐', '🎉',
+  '🎮', '🎯', '🎲', '🏆', '👀', '💀', '👻', '🐱', '🐶', '🍀',
+];
+---
+
+<Base title={thread.title} description={stripRichBody(thread.body).slice(0, 80)}>
+  <main id="content" class="container thread">
+    <p class="back">
+      <a class="btn" href={`/community/${slug}`}>返回{bar.title}吧</a>
+      <a class="btn" href="/community">返回社区</a>
+    </p>
+    <article class="floor">
+      {thread.moderationStatus === 'rejected' ? (
+        <p class="reject-banner" role="status">审核未通过 · 仅自己可见，未发布到社区</p>
+      ) : null}
+      <header>
+        <p class="who">
+          1楼 · 楼主 · <a href={`/u/${thread.userId}`}>{formatIdentity(thread.username, thread.nameNo)}</a>
+          {thread.admin ? <em class="role">管理员</em> : null}
+          {thread.pinned ? <em class="pin">置顶</em> : null}
+          {thread.moderationStatus !== 'rejected' ? (
+            <FollowButton userId={thread.userId} following={followingAuthor} next={here} />
+          ) : null}
+        </p>
+        <time>{formatTime(thread.createdAt)}</time>
+      </header>
+      <h1>{thread.title}</h1>
+      <RichBody body={thread.body} legacyImage={thread.image} />
+      <div class="post-actions">
+        {user ? (
+          <form class="like-form" method="post" action="/api/likes" data-like-form>
+            <input type="hidden" name="type" value="post" />
+            <input type="hidden" name="id" value={thread.id} />
+            <input type="hidden" name="next" value={`${here}#post-like`} />
+            <button id="post-like" class="like-btn" type="submit" aria-pressed={liked ? 'true' : 'false'}><LikeThumb count={thread.likes} active={liked} /></button>
+          </form>
+        ) : (
+          <a class="like-btn" href={`/login?next=${encodeURIComponent(here)}`}><LikeThumb count={thread.likes} /></a>
+        )}
+        {user && user.id === thread.userId && !thread.pinned ? (
+          <DeletePostButton postId={thread.id} title={thread.title} next="/account" label="删除帖子" />
+        ) : null}
+      </div>
+    </article>
+    <ol class="replies">
+      {
+        floors.map((floor, index) => (
+          <li class="floor" id={`floor-${floor.id}`}>
+            <header>
+              <p class="who">{index + 2}楼 · <a href={`/u/${floor.userId}`}>{formatIdentity(floor.username, floor.nameNo)}</a></p>
+              <time>{formatTime(floor.createdAt)}</time>
+            </header>
+            {(floor.body || floor.image?.startsWith('/stickers/')) && (
+              <p class="text">
+                {floor.body}
+                {floor.image?.startsWith('/stickers/') ? <img class="inline-emoji" src={floor.image} alt="" /> : null}
+              </p>
+            )}
+            {floor.image && !floor.image.startsWith('/stickers/') ? <ShotMedia src={floor.image} /> : null}
+            {user ? (
+              <form class="like-form" method="post" action="/api/likes" data-like-form>
+                <input type="hidden" name="type" value="comment" />
+                <input type="hidden" name="id" value={floor.id} />
+                <input type="hidden" name="next" value={`${here}#floor-${floor.id}`} />
+                <button class="like-btn" type="submit" aria-pressed={floor.liked ? 'true' : 'false'}><LikeThumb count={floor.likes} active={floor.liked} /></button>
+              </form>
+            ) : (
+              <a class="like-btn" href={`/login?next=${encodeURIComponent(here)}`}><LikeThumb count={floor.likes} /></a>
+            )}
+          </li>
+        ))
+      }
+    </ol>
+    {
+      thread.moderationStatus === 'rejected' ? (
+        <p class="gate">该帖未通过审核，不能回复。</p>
+      ) : user ? (
+        <div class="reply">
+          <form method="post" action="/api/comments" enctype="multipart/form-data">
+            <input type="hidden" name="post" value={thread.id} />
+            <input type="hidden" name="next" value={here} />
+            <input type="hidden" name="sticker" value="" data-sticker-input />
+            <h2>回复</h2>
+            {replyError === 'reply' && <p class="error" role="alert">回复需要文字、表情包或图片，文字最多 500 字。</p>}
+            {replyError === 'image' && <p class="error" role="alert">图片需要是 2MB 以内的 PNG、JPG、GIF 或 WebP。</p>}
+            {replyError === 'moderated' && <p class="error" role="alert">内容未通过审核，请修改后再发。</p>}
+            {replyError === 'mod_down' && <p class="error" role="alert">审核服务暂不可用，请稍后再试。</p>}
+            <div class="emoji-row" aria-label="表情">
+              {emojis.map((emoji) => <button type="button" data-emoji={emoji}>{emoji}</button>)}
+            </div>
+            <textarea class="input" name="body" maxlength="500" rows="4" placeholder="写下你的回复" data-reply></textarea>
+            <p class="label">我的表情栏</p>
+            {
+              mine.length === 0 ? (
+                <p class="muted">还没有表情。可以从下面的表情包加进来，或上传一张图。</p>
+              ) : (
+                <div class="stickers">
+                  {mine.map((sticker) => (
+                    <button type="button" data-sticker={sticker.id} data-path={sticker.path}>
+                      <img src={sticker.path} alt="" />
+                    </button>
+                  ))}
+                </div>
+              )
+            }
+            <p class="chosen" data-chosen hidden></p>
+            <label class="file">
+              回复一张图片
+              <span class="picker">
+                <input class="visually-hidden" name="image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-image />
+                <button class="btn" type="button" data-pick="image">选择图片</button>
+                <span data-file-name="image">还没选择</span>
+              </span>
+            </label>
+            <button class="btn btn-primary" type="submit">发送</button>
+          </form>
+          <p class="label">表情包 · 点一下加到我的表情栏</p>
+          <div class="stickers">
+            {
+              pack.map((sticker) => (
+                <form method="post" action="/api/stickers">
+                  <input type="hidden" name="next" value={here} />
+                  <input type="hidden" name="sticker" value={sticker.id} />
+                  <button type="submit" title="加到我的表情栏">
+                    <img src={sticker.path} alt="" />
+                  </button>
+                </form>
+              ))
+            }
+          </div>
+          <form class="add-pack" method="post" action="/api/stickers" enctype="multipart/form-data">
+            <input type="hidden" name="next" value={here} />
+            <label class="file">
+              上传到我的表情栏
+              <span class="picker">
+                <input class="visually-hidden" name="pack" type="file" accept="image/png,image/jpeg,image/gif,image/webp" required data-pack />
+                <button class="btn" type="button" data-pick="pack">选择图片</button>
+                <span data-file-name="pack">还没选择</span>
+              </span>
+            </label>
+            <button class="btn" type="submit">添加</button>
+          </form>
+        </div>
+      ) : (
+        <p class="gate">登录后才能回复。<a href={`/login?next=${encodeURIComponent(here)}`}>去登录</a></p>
+      )
+    }
+  </main>
+</Base>
+
+<style>
+  .thread { max-width: 820px; padding-block: 28px 64px; }
+  .back { display: flex; flex-wrap: wrap; gap: 8px; }
+  .back .btn { color: var(--text); text-decoration: none; }
+  h1 { text-shadow: 4px 4px 0 #2e1065; }
+  .floor, .reply {
+    margin-bottom: 12px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+  }
+  .reject-banner {
+    margin: 0 0 12px;
+    color: #ff3b4a;
+    font-size: 1.05rem;
+    font-weight: 800;
+    text-align: right;
+  }
+  header { display: flex; justify-content: space-between; gap: 12px; color: var(--text-faint); font-size: 0.85rem; }
+  .who { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; color: var(--accent-strong); }
+  .who a { color: inherit; text-decoration: none; }
+  .who a:hover { color: #fff; }
+  .pin, .role {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-style: normal;
+    font-size: 0.75rem;
+  }
+  .pin { color: #1b1538; background: #f7c948; }
+  .role { color: var(--accent-ink); background: var(--accent); }
+  .text {
+    margin: 0;
+    white-space: pre-wrap;
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+  .inline-emoji {
+    display: inline;
+    width: 1em;
+    height: 1em;
+    margin: 0 0.12em;
+    vertical-align: -0.12em;
+    object-fit: contain;
+  }
+  .replies { margin: 0; padding: 0; list-style: none; }
+  .reply { display: grid; gap: 12px; padding: 20px; }
+  .reply textarea.input {
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+  .emoji-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .emoji-row button {
+    width: auto;
+    min-width: 1.6em;
+    height: 1.6em;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font-size: 1rem;
+    line-height: 1.6em;
+    cursor: pointer;
+  }
+  .emoji-row button:hover { background: var(--bg-raised); }
+  .stickers { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stickers button {
+    width: 40px;
+    height: 40px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .stickers button:hover { border-color: var(--accent); background: var(--surface-hover); }
+  .stickers img { width: 100%; height: 100%; object-fit: contain; }
+  .stickers button.picked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .label { margin: 4px 0 0; color: var(--text); font-size: 0.95rem; font-weight: 700; }
+  .file { display: grid; gap: 8px; color: var(--text); font-size: 0.95rem; font-weight: 700; }
+  .picker { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 500; color: var(--text-muted); }
+  .add-pack { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding-top: 4px; }
+  .chosen {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+  }
+  .chosen img {
+    width: 1.15em;
+    height: 1.15em;
+    vertical-align: -0.12em;
+    object-fit: contain;
+  }
+  .error { margin: 0; color: #fb7185; font-weight: 700; }
+  .post-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .like-btn {
+    display: inline-flex;
+    padding: 4px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .like-btn:hover :global(.like) { color: #dbeafe; }
+  .like-btn:hover :global(.like.on) { color: #60a5fa; }
+  .gate { color: var(--text-muted); }
+  .lightbox {
+    width: min(920px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: rgb(8 6 18 / 0.94);
+    color: var(--text);
+  }
+  .lightbox::backdrop { background: rgb(8 6 18 / 0.78); }
+  .lightbox img {
+    display: block;
+    width: 100%;
+    max-height: calc(100vh - 96px);
+    object-fit: contain;
+    border-radius: 10px;
+  }
+  .lightbox-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+  }
+</style>
+
+<dialog class="lightbox" id="shot-lightbox">
+  <img alt="" />
+  <div class="lightbox-actions">
+    <a class="btn btn-primary" data-light-dl download>下载图片</a>
+    <button class="btn" type="button" data-light-close>关闭</button>
+  </div>
+</dialog>
+
+<script>
+  const box = document.querySelector<HTMLTextAreaElement>('[data-reply]');
+  const stickerInput = document.querySelector<HTMLInputElement>('[data-sticker-input]');
+  const chosen = document.querySelector<HTMLElement>('[data-chosen]');
+  const imageInput = document.querySelector<HTMLInputElement>('[data-image]');
+  const lightbox = document.querySelector<HTMLDialogElement>('#shot-lightbox');
+  const lightImg = lightbox?.querySelector('img');
+  const lightDl = lightbox?.querySelector<HTMLAnchorElement>('[data-light-dl]');
+  const lightClose = lightbox?.querySelector<HTMLButtonElement>('[data-light-close]');
+
+  async function saveImage(src: string, name: string) {
+    try {
+      const response = await fetch(src, { credentials: 'same-origin' });
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name || 'image';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      window.open(src, '_blank', 'noopener');
+    }
+  }
+
+  function openPreview(src: string) {
+    if (!lightbox || !lightImg || !lightDl) return;
+    lightImg.src = src;
+    lightDl.href = src;
+    lightDl.download = src.split('/').pop() || 'image';
+    lightbox.showModal();
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-shot]').forEach((wrap) => {
+    const preview = wrap.querySelector<HTMLButtonElement>('[data-preview]');
+    const sheet = wrap.querySelector<HTMLElement>('[data-sheet]');
+    const save = wrap.querySelector<HTMLButtonElement>('[data-save]');
+    const cancel = wrap.querySelector<HTMLButtonElement>('[data-cancel]');
+    let timer = 0;
+    let longPressed = false;
+
+    preview?.addEventListener('click', (event) => {
+      if (longPressed) {
+        event.preventDefault();
+        longPressed = false;
+        return;
+      }
+      const src = preview.dataset.preview;
+      if (src) openPreview(src);
+    });
+
+    const startHold = () => {
+      longPressed = false;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        longPressed = true;
+        if (sheet) sheet.hidden = false;
+      }, 480);
+    };
+    const endHold = () => window.clearTimeout(timer);
+
+    preview?.addEventListener('touchstart', startHold, { passive: true });
+    preview?.addEventListener('touchend', endHold);
+    preview?.addEventListener('touchcancel', endHold);
+    preview?.addEventListener('touchmove', endHold);
+
+    save?.addEventListener('click', () => {
+      const src = save.dataset.save ?? '';
+      const name = save.dataset.name ?? 'image';
+      if (src) void saveImage(src, name);
+      if (sheet) sheet.hidden = true;
+    });
+    cancel?.addEventListener('click', () => {
+      if (sheet) sheet.hidden = true;
+    });
+  });
+
+  lightClose?.addEventListener('click', () => lightbox?.close());
+  lightbox?.addEventListener('click', (event) => {
+    if (event.target === lightbox) lightbox.close();
+  });
+
+  document.querySelectorAll<HTMLFormElement>('[data-like-form]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector<HTMLButtonElement>('.like-btn');
+      if (!button || button.disabled) return;
+      button.disabled = true;
+      try {
+        const res = await fetch(form.action, {
+          method: 'POST',
+          body: new FormData(form),
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'fetch',
+          },
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => null) as
+          | { ok?: boolean; liked?: boolean; count?: number; login?: string }
+          | null;
+        if (res.status === 401 && data?.login) {
+          location.href = data.login;
+          return;
+        }
+        if (!res.ok || !data?.ok || typeof data.count !== 'number') return;
+        button.setAttribute('aria-pressed', data.liked ? 'true' : 'false');
+        const thumb = button.querySelector('.like');
+        const countEl = button.querySelector('.like > span:last-child');
+        const label = button.querySelector('.visually-hidden');
+        thumb?.classList.toggle('on', Boolean(data.liked));
+        if (countEl) countEl.textContent = String(data.count);
+        if (label) label.textContent = data.liked ? '已赞' : '点赞';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-emoji]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!box) return;
+      const emoji = button.dataset.emoji ?? '';
+      const start = box.selectionStart ?? box.value.length;
+      const end = box.selectionEnd ?? box.value.length;
+      box.value = box.value.slice(0, start) + emoji + box.value.slice(end);
+      box.focus();
+      box.selectionStart = box.selectionEnd = start + emoji.length;
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-sticker]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!stickerInput || !chosen) return;
+      stickerInput.value = button.dataset.sticker ?? '';
+      chosen.hidden = false;
+      chosen.replaceChildren();
+      const preview = document.createElement('img');
+      preview.src = button.dataset.path ?? '';
+      preview.alt = '';
+      chosen.append('将跟在文字后：', preview);
+      document.querySelectorAll('[data-sticker]').forEach((item) => item.classList.remove('picked'));
+      button.classList.add('picked');
+      if (imageInput) imageInput.value = '';
+      const imageName = document.querySelector<HTMLElement>('[data-file-name="image"]');
+      if (imageName) imageName.textContent = '还没选择';
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((button) => {
+    const key = button.dataset.pick;
+    const input = document.querySelector<HTMLInputElement>(key === 'pack' ? '[data-pack]' : '[data-image]');
+    const name = document.querySelector<HTMLElement>(`[data-file-name="${key}"]`);
+    button.addEventListener('click', () => input?.click());
+    input?.addEventListener('change', () => {
+      if (name) name.textContent = input.files?.[0]?.name || '还没选择';
+      if (key === 'image' && input.files?.length && stickerInput && chosen) {
+        stickerInput.value = '';
+        chosen.hidden = true;
+        document.querySelectorAll('[data-sticker]').forEach((item) => item.classList.remove('picked'));
+      }
+    });
+  });
+</script>

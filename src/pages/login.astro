@@ -1,0 +1,50 @@
+---
+import MathCaptcha from '../components/MathCaptcha.astro';
+import Base from '../layouts/Base.astro';
+
+const user = Astro.locals.user;
+const error = Astro.url.searchParams.get('error');
+const next = Astro.url.searchParams.get('next') ?? '/account';
+if (user) return Astro.redirect('/account');
+
+const reset = Astro.url.searchParams.get('reset') === '1';
+const messages: Record<string, string> = {
+  bad: '用户名或密码不对。',
+  captcha: '验证码不对或已过期，请重试。',
+};
+---
+
+<Base title="登录" description="登录 Game Collection 账号。">
+  <main id="content" class="container auth">
+    <p class="eyebrow">账号</p>
+    <h1>登录</h1>
+    <p class="muted">登录后可以用同一个账号进入社区。</p>
+    {reset && <p class="ok" role="status">密码已重置，请用新密码登录。</p>}
+    {error && messages[error] && <p class="error" role="alert">{messages[error]}</p>}
+    <form method="post" action="/api/login">
+      <input type="hidden" name="next" value={next} />
+      <label>
+        用户名
+        <input class="input" name="username" autocomplete="username" required />
+      </label>
+      <label>
+        密码
+        <input class="input" name="password" type="password" autocomplete="current-password" required />
+      </label>
+      <MathCaptcha />
+      <button class="btn btn-primary" type="submit">登录</button>
+    </form>
+    <p class="switch"><a href="/forgot">忘记密码</a> · 还没有账号？<a href={`/register?next=${encodeURIComponent(next)}`}>去注册</a></p>
+  </main>
+</Base>
+
+<style>
+  .auth { max-width: 460px; padding-block: 36px 64px; }
+  h1 { text-shadow: 4px 4px 0 #2e1065; }
+  form { display: grid; gap: 14px; margin-top: 8px; }
+  label { display: grid; gap: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 700; }
+  .ok { color: #86efac; font-weight: 700; }
+  .error { color: #fb7185; font-weight: 700; }
+  .switch { color: var(--text-muted); }
+  .switch a { color: var(--accent-strong); font-weight: 700; text-decoration: none; }
+</style>

@@ -1,0 +1,65 @@
+---
+interface Props {
+  userId: number;
+  following: boolean;
+  next: string;
+}
+
+const { userId, following, next } = Astro.props;
+const me = Astro.locals.user;
+---
+
+{
+  me && me.id !== userId ? (
+    <form class="follow-form" method="post" action="/api/follow">
+      <input type="hidden" name="user" value={userId} />
+      <input type="hidden" name="next" value={next} />
+      <button class:list={['follow-btn', { on: following }]} type="submit">
+        {following ? (
+          <>
+            <span class="idle">已关注</span>
+            <span class="swap">取消关注</span>
+          </>
+        ) : (
+          '关注'
+        )}
+      </button>
+    </form>
+  ) : !me ? (
+    <a class="follow-btn" href={`/login?next=${encodeURIComponent(next)}`}>关注</a>
+  ) : null
+}
+
+<style>
+  .follow-form { display: inline; margin: 0; }
+  .follow-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 0.78rem;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .follow-btn:hover { background: #c4b5fd; color: var(--accent-ink); }
+  .follow-btn.on {
+    background: transparent;
+    color: var(--accent-strong);
+  }
+  .follow-btn .swap { display: none; }
+  .follow-btn.on:hover {
+    background: rgb(251 113 133 / 0.12);
+    border-color: #fb7185;
+    color: #fda4af;
+  }
+  .follow-btn.on:hover .idle { display: none; }
+  .follow-btn.on:hover .swap { display: inline; }
+</style>

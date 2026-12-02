@@ -1,0 +1,62 @@
+---
+import FollowButton from './FollowButton.astro';
+import { formatIdentity } from '../lib/auth';
+import type { FollowPerson } from '../lib/follow';
+
+interface Props {
+  people: FollowPerson[];
+  followingIds: Set<number>;
+  next: string;
+  empty: string;
+}
+
+const { people, followingIds, next, empty } = Astro.props;
+---
+
+{
+  people.length === 0 ? (
+    <p class="empty">{empty}</p>
+  ) : (
+    <ul class="people">
+      {people.map((person) => (
+        <li>
+          <a class="face" href={`/u/${person.id}`} aria-label={formatIdentity(person.displayName, person.nameNo)}>
+            {person.avatar ? <img src={person.avatar} alt="" /> : <span>{person.displayName.slice(0, 1)}</span>}
+          </a>
+          <div class="meta">
+            <a class="name" href={`/u/${person.id}`}>{formatIdentity(person.displayName, person.nameNo)}</a>
+            {person.bio ? <p>{person.bio}</p> : null}
+          </div>
+          <FollowButton userId={person.id} following={followingIds.has(person.id)} next={next} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+<style>
+  .empty { margin: 0; color: var(--text-muted); }
+  .people { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .people li {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+  }
+  .face {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 800;
+    text-decoration: none;
+  }
+  .face img { width: 100%; height: 100%; object-fit: cover; }
+  .name { color: var(--text); font-weight: 800; text-decoration: none; }
+  .name:hover { color: var(--accent-strong); }
+  .meta p { margin: 2px 0 0; color: var(--text-muted); font-size: 0.85rem; }
+</style>

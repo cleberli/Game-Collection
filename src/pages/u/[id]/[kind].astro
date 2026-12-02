@@ -1,0 +1,32 @@
+---
+import FollowRoster from '../../../components/FollowRoster.astro';
+import { formatIdentity, getPublicUserById } from '../../../lib/auth';
+import { followedIds, listFollowers, listFollowing } from '../../../lib/follow';
+
+const id = Number(Astro.params.id);
+const kind = Astro.params.kind;
+const profile = Number.isInteger(id) ? getPublicUserById(id) : null;
+if (!profile || (kind !== 'following' && kind !== 'followers')) {
+  return Astro.redirect(profile ? `/u/${profile.id}` : '/community');
+}
+
+const viewer = Astro.locals.user;
+const mine = viewer?.id === profile.id;
+if (mine) return Astro.redirect(kind === 'following' ? '/account/following' : '/account/followers');
+
+const people = kind === 'following' ? listFollowing(profile.id) : listFollowers(profile.id);
+const who = formatIdentity(profile.displayName, profile.nameNo);
+const empty = kind === 'following' ? `${who} 还没有关注任何人。` : `${who} 还没有粉丝。`;
+---
+
+<FollowRoster
+  title={`${kind === 'following' ? '关注' : '粉丝'} ${people.length}`}
+  kind={kind}
+  followingHref={`/u/${profile.id}/following`}
+  followersHref={`/u/${profile.id}/followers`}
+  backHref={`/u/${profile.id}`}
+  next={`/u/${profile.id}/${kind}`}
+  people={people}
+  followingIds={viewer ? followedIds(viewer.id) : new Set()}
+  empty={empty}
+/>

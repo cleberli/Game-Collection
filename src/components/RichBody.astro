@@ -1,0 +1,72 @@
+---
+import ShotMedia from './ShotMedia.astro';
+import { parseRichBody } from '../lib/richbody';
+
+interface Props {
+  body: string;
+  legacyImage?: string | null;
+}
+
+const { body, legacyImage = null } = Astro.props;
+const blocks = parseRichBody(body);
+const shown = new Set(blocks.filter((b) => b.type === 'image').map((b) => (b as { src: string }).src));
+const extra =
+  legacyImage && !legacyImage.startsWith('/stickers/') && !shown.has(legacyImage) ? legacyImage : null;
+const legacySticker =
+  legacyImage?.startsWith('/stickers/') && !shown.has(legacyImage) ? legacyImage : null;
+---
+
+<div class="rich-body">
+  {
+    blocks.map((block) =>
+      block.type === 'text' ? (
+        <p class="text">{block.text}</p>
+      ) : block.src.startsWith('/stickers/') ? (
+        <p class="sticker-line">
+          <img class="inline-emoji" src={block.src} alt="" />
+        </p>
+      ) : (
+        <div class="figure">
+          <ShotMedia src={block.src} wide />
+        </div>
+      ),
+    )
+  }
+  {legacySticker ? <p class="sticker-line"><img class="inline-emoji" src={legacySticker} alt="" /></p> : null}
+  {
+    extra ? (
+      <div class="figure">
+        <ShotMedia src={extra} wide />
+      </div>
+    ) : null
+  }
+</div>
+
+<style>
+  .rich-body {
+    display: grid;
+    gap: 14px;
+  }
+  .text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.7;
+  }
+  .sticker-line { margin: 0; }
+  .inline-emoji {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+  }
+  .figure :global(.shot-media.wide) {
+    display: block;
+    width: 50%;
+    max-width: 280px;
+    margin: 0;
+  }
+  .figure :global(.shot-media.wide .shot) {
+    max-height: 240px;
+    object-fit: cover;
+  }
+</style>

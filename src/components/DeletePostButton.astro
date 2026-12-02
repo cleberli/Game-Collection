@@ -1,0 +1,126 @@
+---
+import { createMathCaptcha } from '../lib/captcha';
+
+interface Props {
+  postId: number;
+  title: string;
+  next: string;
+  label?: string;
+}
+
+const { postId, title, next, label = '删除' } = Astro.props;
+const captcha = createMathCaptcha();
+const dialogId = `delete-post-${postId}`;
+---
+
+<>
+  <button class="btn danger" type="button" data-open-delete={dialogId}>{label}</button>
+  <dialog class="delete-dialog" id={dialogId}>
+    <form method="post" action="/api/posts/delete" class="delete-panel">
+      <h2>删除帖子</h2>
+      <p>
+        确定删除「<strong>{title}</strong>」？删除后不可恢复。请先完成验证码。
+      </p>
+      <input type="hidden" name="id" value={postId} />
+      <input type="hidden" name="next" value={next} />
+      <input type="hidden" name="captcha_token" value={captcha.token} />
+      <label class="captcha-field">
+        验证码：{captcha.question}
+        <input class="input" name="captcha" type="text" inputmode="numeric" required autocomplete="off" placeholder="填计算结果" />
+      </label>
+      <div class="actions">
+        <button class="btn danger" type="submit">确认删除</button>
+        <button class="btn" type="button" data-close-delete>取消</button>
+      </div>
+    </form>
+  </dialog>
+</>
+
+<script>
+  function resetCaptcha(dialog: HTMLDialogElement) {
+    const input = dialog.querySelector<HTMLInputElement>('input[name="captcha"]');
+    if (input) input.value = '';
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-open-delete]').forEach((button) => {
+    if (button.dataset.bound === '1') return;
+    button.dataset.bound = '1';
+    button.addEventListener('click', () => {
+      const id = button.dataset.openDelete;
+      const dialog = id ? document.querySelector<HTMLDialogElement>(`#${CSS.escape(id)}`) : null;
+      if (!dialog) return;
+      resetCaptcha(dialog);
+      dialog.showModal();
+      dialog.querySelector<HTMLInputElement>('input[name="captcha"]')?.focus();
+    });
+  });
+
+  document.querySelectorAll<HTMLDialogElement>('.delete-dialog').forEach((dialog) => {
+    if (dialog.dataset.bound === '1') return;
+    dialog.dataset.bound = '1';
+    dialog.querySelectorAll<HTMLButtonElement>('[data-close-delete]').forEach((button) => {
+      button.addEventListener('click', () => {
+        resetCaptcha(dialog);
+        dialog.close();
+      });
+    });
+    dialog.addEventListener('close', () => resetCaptcha(dialog));
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) {
+        resetCaptcha(dialog);
+        dialog.close();
+      }
+    });
+  });
+</script>
+
+<style>
+  .btn.danger {
+    border-color: rgb(251 113 133 / 0.55);
+    color: #fda4af;
+  }
+  .btn.danger:hover {
+    border-color: #fb7185;
+    background: rgb(251 113 133 / 0.12);
+  }
+  .delete-dialog {
+    width: min(420px, calc(100vw - 32px));
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    color: var(--text);
+  }
+  .delete-dialog::backdrop {
+    background: rgb(8 6 18 / 0.72);
+  }
+  .delete-panel {
+    display: grid;
+    gap: 12px;
+    padding: 20px;
+  }
+  .delete-panel h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+  .delete-panel p {
+    margin: 0;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+  .delete-panel strong {
+    color: var(--text);
+  }
+  .captcha-field {
+    display: grid;
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 700;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+</style>

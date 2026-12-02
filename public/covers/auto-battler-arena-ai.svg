@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="hsl(359 42% 18%)"/>
+      <stop offset="55%" stop-color="hsl(39 38% 12%)"/>
+      <stop offset="100%" stop-color="#0c0a16"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="20%" cy="15%" r="70%">
+      <stop offset="0%" stop-color="hsl(359 80% 58% / 0.45)"/>
+      <stop offset="100%" stop-color="hsl(359 80% 58% / 0)"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#bg)"/>
+  <rect width="960" height="540" fill="url(#glow)"/>
+  <rect x="28" y="28" width="904" height="484" fill="none" stroke="hsl(359 70% 72% / 0.35)" stroke-width="3"/>
+  <text x="48" y="72" fill="hsl(359 70% 78%)" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="2">NO.028</text>
+  <text x="48" y="148" fill="#eeebf8" font-family="Segoe UI, Arial, sans-serif" font-size="40" font-weight="800"><tspan x="48" dy="0">Auto-Battler Arena</tspan><tspan x="48" dy="42">AI</tspan></text>
+  <text x="48" y="470" fill="#aaa3c9" font-family="Segoe UI, Arial, sans-serif" font-size="24">肉鸽自走棋</text>
+</svg>
